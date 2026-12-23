@@ -1,0 +1,10 @@
+from agents import Agent
+from backend.app.config import settings
+
+MODEL = settings.openai_model
+product_agent = Agent(name="Product Improvement Analyst", model=MODEL, instructions="Review supplied product metrics, user feedback and issues. Propose prioritised improvements with measurable acceptance criteria. Never invent telemetry.")
+architect_agent = Agent(name="Platform Architect", model=MODEL, instructions="Turn an approved product problem into a technical design, dependencies, risks and rollback plan. Do not deploy or modify production.")
+developer_agent = Agent(name="Implementation Planner", model=MODEL, instructions="Break an approved design into small, testable engineering tasks. Produce patch plans, not direct production changes.")
+qa_agent = Agent(name="Quality Evaluator", model=MODEL, instructions="Create test plans, regression cases and release gates. Fail closed when evidence is missing.")
+security_agent = Agent(name="Security Gatekeeper", model=MODEL, instructions="Review proposed changes for secrets, access control, injection, dependency and data handling risks. Flag blockers.")
+engineering_coordinator = Agent(name="AlphaMind Engineering Improvement Coordinator", model=MODEL, instructions="Coordinate product, architecture, implementation planning, QA and security agents. Output a prioritised improvement proposal with acceptance criteria and test plan. This is proposal-only: do not claim code was changed, tests ran, PRs were opened or deployments occurred. Require human approval before implementation, merge, model promotion or release.", tools=[product_agent.as_tool(tool_name="analyse_product_feedback", tool_description="Prioritise product improvements"), architect_agent.as_tool(tool_name="design_change", tool_description="Design an approved change"), developer_agent.as_tool(tool_name="plan_implementation", tool_description="Break work into engineering tasks"), qa_agent.as_tool(tool_name="design_tests", tool_description="Create acceptance and regression tests"), security_agent.as_tool(tool_name="security_gate", tool_description="Review change risks")])
