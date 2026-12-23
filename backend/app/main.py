@@ -8,7 +8,7 @@ from backend.app.indicators import analyse_bars
 from backend.app.backtest import run_sma_backtest
 
 app = FastAPI(title="AlphaMind API", version="0.2.0", description="Market intelligence research API. Demo signals are synthetic; live analysis requires a configured licensed data provider.")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5000", "http://localhost:8000", "http://localhost:3000"], allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5000", "http://localhost:8000", "http://localhost:3000"], allow_origin_regex=r"^https?://(localhost|127\\.0\\.0\\.1)(:\\d+)?$", allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
 
 @app.get("/health")
 def health():
