@@ -1,0 +1,9 @@
+{
+  "name": "AlphaMind — Market Intelligence",
+  "short_name": "AlphaMind",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0A1119",
+  "theme_color": "#0A1119",
+  "description": "Evidence-led AI market intelligence for US and UK equities."
+}
