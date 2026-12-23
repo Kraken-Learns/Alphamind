@@ -52,3 +52,9 @@ def test_backtest_endpoint_returns_benchmark(monkeypatch):
     assert body["status"] == "historical_simulation_only"
     assert body["observations"] == 30
     assert "buy_and_hold_benchmark" in body
+
+def test_engineering_swarm_fails_closed_without_openai_key(monkeypatch):
+    monkeypatch.setattr(settings, "openai_api_key", None)
+    response = client.post("/api/v1/engineering/review", json={"area": "dashboard", "context": "Review dashboard performance and accessibility issues."})
+    assert response.status_code == 503
+    assert "OPENAI_API_KEY" in response.json()["detail"]
