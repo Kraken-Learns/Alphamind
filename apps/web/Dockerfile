@@ -1,6 +1,6 @@
 FROM ghcr.io/cirruslabs/flutter:stable AS build
 WORKDIR /app
-COPY apps/mobile/pubspec.yaml apps/mobile/pubspec.lock* ./
+COPY apps/mobile/pubspec.yaml ./
 RUN flutter pub get
 COPY apps/mobile/ ./
 RUN flutter build web --release
