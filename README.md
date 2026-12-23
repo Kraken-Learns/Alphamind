@@ -8,7 +8,8 @@ AI-assisted market intelligence for US and UK equities. Initial scope: intraday 
 - FastAPI backend with health, demo-signal, live technical-analysis and AI research endpoints.
 - Twelve Data OHLCV adapter for US and London Stock Exchange instruments.
 - Transparent deterministic technical heuristic: SMA20, SMA50, RSI14 and latest-bar momentum.
-- OpenAI Agents SDK specialist market-research swarm and engineering-improvement proposal swarm.
+- OpenAI Agents SDK market swarm: seven independent analysts run concurrently, followed by signal synthesis and coordinator QA.
+- OpenAI Agents SDK engineering swarm: five independent product, architecture, implementation, QA and security reviews run concurrently, followed by a ranked proposal.
 - PostgreSQL schema for users, subscriptions, assets, sources, signals, evidence, evaluations, agent runs and improvement proposals.
 - GitHub Actions backend test workflow.
 
@@ -26,6 +27,7 @@ AI-assisted market intelligence for US and UK equities. Initial scope: intraday 
 - `GET /api/v1/market/AAPL/analysis?market=US&horizon=swing` — provider-backed OHLCV analysis.
 - `GET /api/v1/market/VOD/analysis?market=UK&horizon=swing` — London Stock Exchange analysis (provider symbol mapping/entitlement may vary).
 - `GET /api/v1/market/AAPL/backtest?market=US&horizon=swing&cost_bps=5` — historical SMA20/SMA50 long/flat simulation against buy-and-hold, with configurable per-change costs.
+- `POST /api/v1/engineering/review` — run the parallel engineering swarm on supplied product/technical context; returns a proposal only.
 - `POST /api/v1/research` — OpenAI multi-agent research narrative. No external data is implicitly supplied to this endpoint.
 
 The live endpoint fails closed when the provider key is missing, the provider returns an error, or insufficient bars are available. It never substitutes demo fixtures.
