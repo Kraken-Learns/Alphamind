@@ -6,6 +6,8 @@ from backend.app.market_swarm import run_market_research
 from backend.app.market_data import fetch_bars, MarketDataUnavailable
 from backend.app.indicators import analyse_bars
 from backend.app.backtest import run_sma_backtest
+from backend.app.schemas import EngineeringReviewRequest, EngineeringReviewResponse
+from backend.app.engineering_swarm import run_engineering_review
 
 app = FastAPI(title="AlphaMind API", version="0.2.0", description="Market intelligence research API. Demo signals are synthetic; live analysis requires a configured licensed data provider.")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5000", "http://localhost:8000", "http://localhost:3000"], allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$", allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
@@ -61,6 +63,16 @@ async def market_backtest(
         raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Backtest request failed: {type(exc).__name__}")
+
+@app.post("/api/v1/engineering/review", response_model=EngineeringReviewResponse)
+async def engineering_review(request: EngineeringReviewRequest):
+    try:
+        proposal = await run_engineering_review(request.area, request.context)
+        return EngineeringReviewResponse(area=request.area, proposal=proposal)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Engineering review failed: {type(exc).__name__}")
 
 @app.post("/api/v1/research", response_model=ResearchResponse)
 async def research(request: ResearchRequest):
