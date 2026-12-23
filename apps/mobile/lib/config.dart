@@ -1,5 +1,12 @@
+import 'package:flutter/foundation.dart';
+
 class AppConfig {
-  // For Android emulator use http://10.0.2.2:8000.
-  // For iOS simulator/web use http://localhost:8000.
-  static const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:8000');
+  // Web is served behind Nginx, which proxies /api to the Railway API service.
+  // Native builds can override this with --dart-define=API_BASE_URL=https://...
+  static const _configuredApiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:8000',
+  );
+
+  static String get apiBaseUrl => kIsWeb ? '' : _configuredApiBaseUrl;
 }
