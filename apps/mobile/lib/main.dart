@@ -49,7 +49,7 @@ class _DashboardPageState extends State<DashboardPage> {
       if(error!=null) Card(child:Padding(padding:const EdgeInsets.all(16),child:Text('Could not load signals: $error'))),
       ...signals.map((s)=>_SignalCard(signal:s,color:directionColor(s.direction))),const SizedBox(height:24),const Text('Built for evidence-led research. Signals are not personalised advice.',style:TextStyle(color:Colors.white54,fontSize:12)),
     ])),
-    bottomNavigationBar:const NavigationBar(selectedIndex:0,destinations:[NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Markets'),NavigationDestination(icon:Icon(Icons.search),label:'Discover'),NavigationDestination(icon:Icon(Icons.bookmark_border),label:'Watchlist'),NavigationDestination(icon:Icon(Icons.insights),label:'Research')]),
+    bottomNavigationBar:NavigationBar(selectedIndex:0,destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Markets'),NavigationDestination(icon:Icon(Icons.search),label:'Discover'),NavigationDestination(icon:Icon(Icons.bookmark_border),label:'Watchlist'),NavigationDestination(icon:Icon(Icons.insights),label:'Research')]),
   );
 }
 
