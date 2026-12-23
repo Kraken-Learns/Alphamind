@@ -27,7 +27,6 @@ def test_live_analysis_fails_closed_without_provider_key(monkeypatch):
     assert "not configured" in response.json()["detail"]
 
 def test_live_analysis_endpoint_uses_supplied_provider_bars(monkeypatch):
-    import asyncio
     import backend.app.main as main
 
     bars = [{"datetime": str(i), "open": 100+i, "high": 102+i, "low": 99+i, "close": 100+i, "volume": 1000} for i in range(60)]
