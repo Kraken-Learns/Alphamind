@@ -43,7 +43,7 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('AlphaMind',style:TextStyle(fontWeight:FontWeight.bold)),actions:[IconButton(onPressed:loadSignals,icon:const Icon(Icons.refresh)),const Padding(padding:EdgeInsets.only(right:16),child:Icon(Icons.account_circle_outlined))]),
     body:RefreshIndicator(onRefresh:loadSignals,child:ListView(padding:const EdgeInsets.all(16),children:[
-      const Text('MARKET INTELLIGENCE',style:TextStyle(letterSpacing:2,color:Colors.white60,fontSize:11)),const SizedBox(height:8),const Text('Your market, understood.',style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),const SizedBox(height:16),const _DemoBanner(),const SizedBox(height:20),
+      const Text('MARKET INTELLIGENCE',style:TextStyle(letterSpacing:2,color:Colors.white60,fontSize:11)),const SizedBox(height:8),const Text('Your market, understood.',style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),const SizedBox(height:16),const _DemoBanner(),const SizedBox(height:16),const _MarketAnalysisPanel(),const SizedBox(height:20),
       const Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Research signals',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),Text('US + UK',style:TextStyle(color:Colors.white60))]),const SizedBox(height:12),
       if(loading) const Center(child:Padding(padding:EdgeInsets.all(32),child:CircularProgressIndicator())),
       if(error!=null) Card(child:Padding(padding:const EdgeInsets.all(16),child:Text('Could not load signals: \u0024error'))),
@@ -57,6 +57,74 @@ class _DemoBanner extends StatelessWidget {
   const _DemoBanner();
   @override
   Widget build(BuildContext context)=>Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFF392D18),borderRadius:BorderRadius.circular(12),border:Border.all(color:const Color(0xFF8E6A2F))),child:const Row(children:[Icon(Icons.info_outline,color:Color(0xFFFFC66D)),SizedBox(width:10),Expanded(child:Text('DEMO DATA — Synthetic examples, not live market signals.',style:TextStyle(color:Color(0xFFFFD99A),fontSize:12))) ]));
+}
+
+
+class _MarketAnalysisPanel extends StatefulWidget {
+  const _MarketAnalysisPanel();
+  @override
+  State<_MarketAnalysisPanel> createState() => _MarketAnalysisPanelState();
+}
+
+class _MarketAnalysisPanelState extends State<_MarketAnalysisPanel> {
+  final _ticker = TextEditingController(text: 'AAPL');
+  String _market = 'US';
+  String _horizon = 'swing';
+  bool _busy = false;
+  String? _error;
+  Map<String, dynamic>? _result;
+
+  Future<void> _analyse() async {
+    final ticker = _ticker.text.trim().toUpperCase();
+    if (ticker.isEmpty) return;
+    setState(() { _busy = true; _error = null; _result = null; });
+    try {
+      final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/v1/market/$ticker/analysis').replace(queryParameters: {'market': _market, 'horizon': _horizon});
+      final response = await http.get(uri);
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode != 200) throw Exception(body['detail'] ?? 'Analysis unavailable');
+      if (mounted) setState(() => _result = body);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() { _ticker.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    color: const Color(0xFF121F2B),
+    child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('LIVE TECHNICAL ANALYSIS', style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: Colors.white60)),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: TextField(controller: _ticker, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Ticker', hintText: 'AAPL', border: OutlineInputBorder(), isDense: true))),
+        const SizedBox(width: 8),
+        DropdownButton<String>(value: _market, items: const [DropdownMenuItem(value: 'US', child: Text('US')), DropdownMenuItem(value: 'UK', child: Text('UK'))], onChanged: (v) { if (v != null) setState(() => _market = v); }),
+      ]),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(child: SegmentedButton<String>(segments: const [ButtonSegment(value: 'intraday', label: Text('Intraday')), ButtonSegment(value: 'swing', label: Text('Swing'))], selected: {_horizon}, onSelectionChanged: (v) => setState(() => _horizon = v.first))),
+        const SizedBox(width: 8),
+        FilledButton(onPressed: _busy ? null : _analyse, child: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Analyse')),
+      ]),
+      if (_error != null) ...[const SizedBox(height: 12), Text(_error!, style: const TextStyle(color: Color(0xFFFF9999)))],
+      if (_result != null) ...[
+        const SizedBox(height: 16),
+        Row(children: [Expanded(child: Text('${_result!['ticker']} · ${_result!['market']} · ${_result!['horizon']}', style: const TextStyle(fontWeight: FontWeight.bold))), Text((_result!['direction'] as String).toUpperCase(), style: const TextStyle(color: Color(0xFF62D6A6), fontWeight: FontWeight.bold))]),
+        const SizedBox(height: 8),
+        Text('Alignment score: ${_result!['score']}/100 — not a probability', style: const TextStyle(color: Colors.white70)),
+        const SizedBox(height: 8),
+        Text('RSI 14: ${_result!['indicators']['rsi14']}  ·  SMA 20: ${_result!['indicators']['sma20']}', style: const TextStyle(fontSize: 12, color: Colors.white60)),
+        Text('Provider: ${_result!['data']['provider']} · Latest bar: ${_result!['data']['latest_bar_at']}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
+        const SizedBox(height: 8),
+        const Text('Research-only heuristic. Not a validated prediction or investment advice.', style: TextStyle(fontSize: 11, color: Color(0xFFFFC66D))),
+      ],
+    ])),
+  );
 }
 
 class _SignalCard extends StatelessWidget {
