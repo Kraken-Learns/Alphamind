@@ -36,6 +36,8 @@ jobs:
       - working-directory: apps/mobile
         run: flutter analyze
       - working-directory: apps/mobile
+        run: flutter test
+      - working-directory: apps/mobile
         run: flutter build web --release
       - working-directory: apps/mobile
         run: flutter build apk --debug
