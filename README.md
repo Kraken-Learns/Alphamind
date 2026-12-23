@@ -26,6 +26,7 @@ AI-assisted market intelligence for US and UK equities. Initial scope: intraday 
 
 ```bash
 cd apps/mobile
+flutter create . --platforms=android,ios
 flutter pub get
 flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
 ```
