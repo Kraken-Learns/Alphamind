@@ -1,28 +1,48 @@
 # AlphaMind
 
-AI-assisted market intelligence for US and UK equities. Initial scope: intraday and 1–10 day swing research, with bullish and bearish signals.
+AI-assisted market intelligence for US and UK equities. Initial scope: intraday and 1–10 day swing research, with bullish, bearish and neutral/abstain outcomes.
 
-## Status
-Milestone 1 foundation. Any demo data is synthetic and must not be treated as investment advice. Live data ingestion, authentication, billing, broker integration, backtesting and production deployment are not yet implemented.
+## Current implementation
 
-## Architecture
-- `apps/mobile`: Flutter client for Android, iOS and Web.
-- `backend`: FastAPI API and OpenAI agent orchestration.
-- `infrastructure/db`: PostgreSQL schema.
-- `agents`: agent roles and governance.
-- `.github/workflows`: continuous integration.
+- Flutter client foundation for Android, iOS and Web.
+- FastAPI backend with health, demo-signal, live technical-analysis and AI research endpoints.
+- Twelve Data OHLCV adapter for US and London Stock Exchange instruments.
+- Transparent deterministic technical heuristic: SMA20, SMA50, RSI14 and latest-bar momentum.
+- OpenAI Agents SDK specialist market-research swarm and engineering-improvement proposal swarm.
+- PostgreSQL schema for users, subscriptions, assets, sources, signals, evidence, evaluations, agent runs and improvement proposals.
+- GitHub Actions backend test workflow.
 
 ## Local development
-1. Copy `.env.example` to `.env`; set `OPENAI_API_KEY` for LLM research.
-2. Run `docker compose up --build`.
-3. API health: http://localhost:8000/health
-4. API docs: http://localhost:8000/docs
+
+1. Copy `.env.example` to `.env`.
+2. Add `TWELVEDATA_API_KEY` for live OHLCV analysis. Add `OPENAI_API_KEY` for LLM research.
+3. Run `docker compose up --build`.
+4. API health: http://localhost:8000/health
+5. API docs: http://localhost:8000/docs
+
+### API examples
+
+- `GET /api/v1/signals` — synthetic fixtures only; response mode and each record are labelled DEMO.
+- `GET /api/v1/market/AAPL/analysis?market=US&horizon=swing` — provider-backed OHLCV analysis.
+- `GET /api/v1/market/VOD/analysis?market=UK&horizon=swing` — London Stock Exchange analysis (provider symbol mapping/entitlement may vary).
+- `POST /api/v1/research` — OpenAI multi-agent research narrative. No external data is implicitly supplied to this endpoint.
+
+The live endpoint fails closed when the provider key is missing, the provider returns an error, or insufficient bars are available. It never substitutes demo fixtures.
+
+## Signal methodology and limitations
+
+The initial score is a transparent indicator-alignment heuristic, not a trained model and not a probability of profit or price direction. It uses SMA20, SMA50 when enough history exists, RSI14 and latest-bar momentum. It does not yet include news, fundamentals, transaction costs, liquidity, corporate actions, event risk, walk-forward validation or calibrated confidence. Do not interpret it as a validated trading edge.
+
+Provider data may be delayed and is subject to plan-specific entitlements and redistribution restrictions. Confirm commercial rights before displaying or redistributing market data.
 
 ## Agent governance
-Agents provide research and engineering proposals. Market agents do not place trades. Engineering agents work on isolated branches and open pull requests; they cannot self-approve, merge, deploy, access production secrets or promote models. Human approval is required for releases and material model changes.
 
-## Commercial and regulatory readiness
-Confirm market-data licensing and redistribution rights before commercial use. Add authentication, subscription enforcement, audit logs, security review, monitoring, backtesting and compliance review before launch.
+Market specialists analyse only supplied evidence; they must identify missing information and cannot place trades. Engineering agents propose improvements and tests; they cannot self-approve, merge, deploy, access production secrets or promote models. Production releases and material model changes require human review.
+
+## Not yet production-ready
+
+Authentication, subscription enforcement, user/watchlist persistence, billing, comprehensive news/fundamental connectors, backtesting, monitoring, mobile release signing, store submission and production deployment remain future milestones.
 
 ## Disclaimer
-AlphaMind is a research and analytics tool, not a broker or personalised investment adviser. Data can be delayed or incomplete. Verify information independently and assess suitability before making financial decisions.
+
+AlphaMind is a research and analytics tool, not a broker or personalised investment adviser. Data can be delayed or incomplete. Verify information independently and assess suitability before making decisions.
