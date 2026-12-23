@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     twelvedata_api_key: str | None = None
     database_url: str = "postgresql+psycopg://alphamind:alphamind_dev@localhost:5432/alphamind"
     redis_url: str = "redis://localhost:6379/0"
+    cors_origins: str = "http://localhost:5000,http://localhost:8000,http://localhost:3000"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()
