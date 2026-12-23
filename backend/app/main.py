@@ -5,6 +5,7 @@ from backend.app.schemas import ResearchRequest, ResearchResponse
 from backend.app.market_swarm import run_market_research
 from backend.app.market_data import fetch_bars, MarketDataUnavailable
 from backend.app.indicators import analyse_bars
+from backend.app.backtest import run_sma_backtest
 
 app = FastAPI(title="AlphaMind API", version="0.2.0", description="Market intelligence research API. Demo signals are synthetic; live analysis requires a configured licensed data provider.")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5000", "http://localhost:8000", "http://localhost:3000"], allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
@@ -32,6 +33,34 @@ async def market_analysis(
         raise HTTPException(status_code=503, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Market data request failed: {type(exc).__name__}")
+
+@app.get("/api/v1/market/{ticker}/backtest")
+async def market_backtest(
+    ticker: str,
+    market: str = Query(pattern="^(US|UK)$"),
+    horizon: str = Query(default="swing", pattern="^(intraday|swing)$"),
+    cost_bps: float = Query(default=5.0, ge=0, le=100),
+):
+    try:
+        market_data = await fetch_bars(ticker, market, horizon)
+        result = run_sma_backtest(market_data["bars"], cost_bps)
+        return {
+            "ticker": ticker.upper(),
+            "market": market,
+            "horizon": horizon,
+            "provider": market_data["provider"],
+            "interval": market_data["interval"],
+            "retrieved_at": market_data["retrieved_at"],
+            "latest_bar_at": market_data["latest_bar_at"],
+            "status": "historical_simulation_only",
+            **result,
+        }
+    except MarketDataUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Backtest request failed: {type(exc).__name__}")
 
 @app.post("/api/v1/research", response_model=ResearchResponse)
 async def research(request: ResearchRequest):
