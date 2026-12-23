@@ -17,3 +17,13 @@ class ResearchResponse(BaseModel):
     status: Literal["research_only"] = "research_only"
     disclaimer: str = "AI-generated research, not investment advice or a validated prediction."
     analysis: str
+
+class EngineeringReviewRequest(BaseModel):
+    area: str = Field(min_length=1, max_length=120)
+    context: str = Field(min_length=20, max_length=6000)
+
+class EngineeringReviewResponse(BaseModel):
+    status: Literal["proposal_only"] = "proposal_only"
+    area: str
+    proposal: str
+    disclaimer: str = "This is an AI-generated engineering proposal, not an executed change or release approval."
