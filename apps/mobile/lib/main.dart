@@ -1,4 +1,6 @@
 import 'dart:convert';
+// TODO: Migrate to the SDK's replacement Material package after its cross-platform API stabilises.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'config.dart';
