@@ -21,7 +21,18 @@ AI-assisted market intelligence for US and UK equities. Initial scope: intraday 
 4. API health: http://localhost:8000/health
 5. API docs: http://localhost:8000/docs
 
-### API examples
+#
+### Run the Flutter client
+
+```bash
+cd apps/mobile
+flutter pub get
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
+```
+
+For an Android emulator, use `--dart-define=API_BASE_URL=http://10.0.2.2:8000`. For a physical device, use the development machine's LAN address and ensure the API CORS policy is configured for the client origin.
+
+## API examples
 
 - `GET /api/v1/signals` — synthetic fixtures only; response mode and each record are labelled DEMO.
 - `GET /api/v1/market/AAPL/analysis?market=US&horizon=swing` — provider-backed OHLCV analysis.
