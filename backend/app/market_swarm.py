@@ -1,3 +1,4 @@
+import asyncio
 import json
 from agents import Agent, Runner
 from backend.app.config import settings
@@ -16,22 +17,12 @@ technical_agent = specialist("Technical Analyst", "Interpret supplied OHLCV, tre
 macro_agent = specialist("Macro Analyst", "Assess supplied rates, inflation, FX, commodities and macro regime context. If no macro feed is attached, explicitly abstain.")
 quant_agent = specialist("Quantitative Research Analyst", "Assess supplied features, baseline comparisons, calibration and statistical limitations. Do not call heuristic scores probabilities.")
 risk_agent = specialist("Risk Analyst", "Identify liquidity, volatility, event, concentration, data-quality and model risks; flag insufficient evidence.")
-signal_agent = specialist("Signal Synthesis Analyst", "Synthesize specialist findings into a research-only bullish, bearish or neutral assessment. Separate direction, horizon, evidence, confidence in evidence quality and uncertainty.")
+signal_agent = specialist("Signal Synthesis Analyst", "Synthesize the supplied specialist findings into a research-only bullish, bearish or neutral assessment. Separate direction, horizon, evidence quality and uncertainty. Never invent evidence or make personalised recommendations.")
 
 market_coordinator = Agent(
     name="AlphaMind Market Research Coordinator",
     model=MODEL,
-    instructions=("Coordinate all eight market specialists using the supplied data package. Invoke the relevant specialists. Never claim live data access unless data is explicitly supplied. Explicitly report which specialist domains abstained due to missing feeds. Return: ticker, market, horizon, source and timestamps, technical evidence, bullish factors, bearish factors, missing information, risk flags, neutral/bullish/bearish research stance and reasons. Do not produce personalised recommendations, target prices, or guarantees. Label all output research-only."),
-    tools=[
-        news_agent.as_tool(tool_name="analyse_news", tool_description="Analyse supplied news context"),
-        social_agent.as_tool(tool_name="analyse_social", tool_description="Analyse supplied social context"),
-        fundamental_agent.as_tool(tool_name="analyse_fundamentals", tool_description="Analyse supplied financial data"),
-        technical_agent.as_tool(tool_name="analyse_technicals", tool_description="Analyse supplied price/volume features"),
-        macro_agent.as_tool(tool_name="analyse_macro", tool_description="Analyse supplied macro context"),
-        quant_agent.as_tool(tool_name="analyse_quant", tool_description="Assess supplied quantitative features"),
-        risk_agent.as_tool(tool_name="assess_risk", tool_description="Identify risks and data limitations"),
-        signal_agent.as_tool(tool_name="synthesise_research", tool_description="Synthesize research-only assessment"),
-    ],
+    instructions=("You are the final quality-control coordinator. Review the supplied raw provider evidence and all eight specialist findings. Reconcile disagreements, distinguish observed facts from interpretation, call out missing news/social/fundamental/macro feeds, and produce: ticker, market, horizon, provider/timestamps, evidence by specialist, bullish factors, bearish factors, neutral/bullish/bearish research stance, uncertainty, risk flags and missing information. No target prices, guarantees or personalised recommendations. Label research-only."),
 )
 
 async def run_market_research(ticker: str, market: str, horizon: str, question: str) -> str:
@@ -47,11 +38,34 @@ async def run_market_research(ticker: str, market: str, horizon: str, question: 
         "market": market,
         "horizon": horizon,
         "question": question,
-        "market_data": {key: value for key, value in market_data.items() if key != "bars"},
+        "market_data": market_data,
         "technical_analysis": technical_analysis,
         "available_domains": ["OHLCV technical analysis"],
         "unavailable_domains": ["news", "social sentiment", "company fundamentals", "macro"],
         "instruction": "Do not infer unavailable domains. Treat the indicator alignment score as a heuristic, never as a probability.",
     }
-    result = await Runner.run(market_coordinator, json.dumps(evidence_package))
-    return result.final_output
+    context = json.dumps(evidence_package)
+    agents = [
+        ("news", news_agent),
+        ("social", social_agent),
+        ("fundamentals", fundamental_agent),
+        ("technicals", technical_agent),
+        ("macro", macro_agent),
+        ("quantitative", quant_agent),
+        ("risk", risk_agent),
+    ]
+    # Independent domain analysts run concurrently; synthesis is deliberately downstream.
+    results = await asyncio.gather(*(Runner.run(agent, context) for _, agent in agents))
+    specialist_findings = {name: result.final_output for (name, _), result in zip(agents, results)}
+    synthesis_input = json.dumps({
+        "evidence": evidence_package,
+        "specialist_findings": specialist_findings,
+    })
+    signal_result = await Runner.run(signal_agent, synthesis_input)
+    final_input = json.dumps({
+        "evidence": evidence_package,
+        "specialist_findings": specialist_findings,
+        "signal_synthesis": signal_result.final_output,
+    })
+    final_result = await Runner.run(market_coordinator, final_input)
+    return final_result.final_output
