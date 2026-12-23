@@ -25,3 +25,31 @@ def test_live_analysis_fails_closed_without_provider_key(monkeypatch):
     response = client.get("/api/v1/market/AAPL/analysis?market=US&horizon=swing")
     assert response.status_code == 503
     assert "not configured" in response.json()["detail"]
+
+def test_live_analysis_endpoint_uses_supplied_provider_bars(monkeypatch):
+    import asyncio
+    import backend.app.main as main
+
+    bars = [{"datetime": str(i), "open": 100+i, "high": 102+i, "low": 99+i, "close": 100+i, "volume": 1000} for i in range(60)]
+    async def fake_fetch(ticker, market, horizon):
+        return {"ticker": ticker, "market": market, "provider": "fixture", "interval": "1day", "retrieved_at": "2026-01-01T00:00:00+00:00", "latest_bar_at": "59", "bars": bars}
+    monkeypatch.setattr(main, "fetch_bars", fake_fetch)
+    response = client.get("/api/v1/market/TEST/analysis?market=US&horizon=swing")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["direction"] == "bullish"
+    assert body["data"]["provider"] == "fixture"
+
+def test_backtest_endpoint_returns_benchmark(monkeypatch):
+    import backend.app.main as main
+
+    bars = [{"datetime": str(i), "open": 100+i, "high": 102+i, "low": 99+i, "close": 100+i, "volume": 1000} for i in range(80)]
+    async def fake_fetch(ticker, market, horizon):
+        return {"ticker": ticker, "market": market, "provider": "fixture", "interval": "1day", "retrieved_at": "2026-01-01T00:00:00+00:00", "latest_bar_at": "79", "bars": bars}
+    monkeypatch.setattr(main, "fetch_bars", fake_fetch)
+    response = client.get("/api/v1/market/TEST/backtest?market=US&horizon=swing")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "historical_simulation_only"
+    assert body["observations"] == 30
+    assert "buy_and_hold_benchmark" in body
