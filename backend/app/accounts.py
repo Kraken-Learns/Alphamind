@@ -6,6 +6,7 @@ Authentication is disabled when DATABASE_URL or JWT_SECRET_KEY is absent.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import hmac
 import re
 import uuid
@@ -170,6 +171,53 @@ def _normalise_email(email: str) -> str:
     return value
 
 
+
+def _registration_client_ip(request: Request) -> str | None:
+    """Resolve a client IP without trusting forwarding headers by default.
+
+    X-Forwarded-For is considered only when the immediate ASGI peer belongs
+    to an explicitly configured trusted proxy network. Walk the chain from
+    right to left and stop at the first untrusted hop, preventing a client-
+    supplied leftmost address from overriding the address seen by the proxy.
+    Malformed peer/header/configuration falls back to the peer address.
+    """
+    if request.client is None or not request.client.host:
+        return None
+    try:
+        peer = ipaddress.ip_address(request.client.host)
+    except ValueError:
+        return None
+
+    configured = [item.strip() for item in settings.trusted_proxy_cidrs.split(",") if item.strip()]
+    try:
+        trusted_networks = [ipaddress.ip_network(item, strict=False) for item in configured]
+    except ValueError:
+        return str(peer)
+
+    def is_trusted(address):
+        return any(address.version == network.version and address in network for network in trusted_networks)
+
+    if not is_trusted(peer):
+        return str(peer)
+
+    forwarded = request.headers.get("x-forwarded-for")
+    if not forwarded:
+        return str(peer)
+    try:
+        hops = [ipaddress.ip_address(item.strip()) for item in forwarded.split(",")]
+    except ValueError:
+        return str(peer)
+    if not hops:
+        return str(peer)
+
+    client = peer
+    for hop in reversed(hops):
+        if not is_trusted(client):
+            break
+        client = hop
+    return str(client)
+
+
 TOKEN_ISSUER = "alphamind"
 TOKEN_AUDIENCE = "alphamind-api"
 
@@ -240,14 +288,13 @@ def register(
     db: Session = Depends(get_db),
 ):
     _require_auth_config()
-    # Only trust the ASGI peer address. Forwarded headers are intentionally
-    # ignored until the deployment's trusted-proxy configuration is explicit.
-    if request.client is None or not request.client.host:
+    client_ip = _registration_client_ip(request)
+    if client_ip is None:
         raise HTTPException(status_code=503, detail="Registration rate limiting is unavailable.")
     _consume_fixed_window_attempt(
         db,
         namespace="register-ip",
-        identifier=request.client.host,
+        identifier=client_ip,
         max_attempts=settings.auth_register_max_attempts,
         window_seconds=settings.auth_register_window_seconds,
         detail="Too many registration attempts. Try again after the rate limit window resets.",

@@ -289,3 +289,78 @@ def test_registration_is_rate_limited_by_peer_ip_and_ignores_forwarded_headers(m
     assert int(blocked.headers["retry-after"]) > 0
     assert len(registration_buckets) == 1
     assert registration_buckets[0].attempts == 3
+
+
+def test_registration_ip_ignores_forwarding_from_untrusted_peer(monkeypatch):
+    from starlette.requests import Request
+
+    monkeypatch.setattr(settings, "trusted_proxy_cidrs", "10.0.0.0/8")
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/auth/register",
+        "headers": [(b"x-forwarded-for", b"198.51.100.99")],
+        "client": ("203.0.113.10", 12345),
+        "server": ("testserver", 80),
+    })
+    assert accounts._registration_client_ip(request) == "203.0.113.10"
+
+
+def test_registration_ip_uses_forwarded_chain_only_from_trusted_proxy(monkeypatch):
+    from starlette.requests import Request
+
+    monkeypatch.setattr(settings, "trusted_proxy_cidrs", "10.0.0.0/8,192.0.2.0/24")
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/auth/register",
+        "headers": [(b"x-forwarded-for", b"198.51.100.7, 192.0.2.8")],
+        "client": ("10.0.0.5", 12345),
+        "server": ("testserver", 80),
+    })
+    assert accounts._registration_client_ip(request) == "198.51.100.7"
+
+
+def test_registration_ip_walks_past_trusted_proxy_hops(monkeypatch):
+    from starlette.requests import Request
+
+    monkeypatch.setattr(settings, "trusted_proxy_cidrs", "10.0.0.0/8")
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/auth/register",
+        "headers": [(b"x-forwarded-for", b"198.51.100.7, 10.0.0.4")],
+        "client": ("10.0.0.5", 12345),
+        "server": ("testserver", 80),
+    })
+    assert accounts._registration_client_ip(request) == "198.51.100.7"
+
+
+def test_registration_ip_falls_back_to_peer_for_malformed_forwarded_chain(monkeypatch):
+    from starlette.requests import Request
+
+    monkeypatch.setattr(settings, "trusted_proxy_cidrs", "10.0.0.0/8")
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/auth/register",
+        "headers": [(b"x-forwarded-for", b"198.51.100.7, not-an-ip")],
+        "client": ("10.0.0.5", 12345),
+        "server": ("testserver", 80),
+    })
+    assert accounts._registration_client_ip(request) == "10.0.0.5"
+
+
+def test_registration_ip_fails_closed_on_invalid_proxy_configuration(monkeypatch):
+    from starlette.requests import Request
+
+    monkeypatch.setattr(settings, "trusted_proxy_cidrs", "not-a-network")
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/auth/register",
+        "headers": [(b"x-forwarded-for", b"198.51.100.7")],
+        "client": ("10.0.0.5", 12345),
+        "server": ("testserver", 80),
+    })
+    assert accounts._registration_client_ip(request) == "10.0.0.5"
