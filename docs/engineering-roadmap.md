@@ -61,7 +61,7 @@ Acceptance: automated tests cover token expiry/replay, verification/reset lifecy
 Acceptance: quota enforcement remains correct across concurrent requests, restarts and multiple API replicas; cost/usage reports reconcile with provider data.
 
 ### P3 — Database lifecycle and recovery
-- [ ] Introduce Alembic (or an equivalent versioned migration system) for the live SQLAlchemy schema.
+- [x] Add Alembic tooling and SQLAlchemy metadata integration (PR #19); initial baseline revision and production adoption remain blocked on schema inspection/reconciliation and an owner-approved recovery plan.
 - [ ] Reconcile the existing ORM account schema with the future SQL schema; do not run the draft SQL blindly against production.
 - [ ] Add automated encrypted backups, retention and access controls.
 - [ ] Document and rehearse point-in-time restore into an isolated environment.
