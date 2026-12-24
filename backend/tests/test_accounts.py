@@ -66,3 +66,49 @@ def test_auth_fails_closed_without_database(monkeypatch):
         "password": "a-very-long-test-password",
     })
     assert response.status_code == 503
+
+
+def test_authenticated_research_is_saved_privately_and_can_be_deleted(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'research-history.db'}")
+    monkeypatch.setattr(settings, "jwt_secret_key", "test-only-secret-that-is-longer-than-thirty-two-characters")
+    accounts._engine = None
+    accounts._SessionLocal = None
+    accounts.initialize_database()
+
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "researcher@example.com",
+        "password": "a-very-long-test-password",
+    })
+    assert registered.status_code == 201
+    headers = {"Authorization": f"Bearer {registered.json()['access_token']}"}
+
+    async def fake_research(ticker, market, horizon, question, depth):
+        return "Evidence summary: fixture data only."
+
+    import backend.app.main as main
+    monkeypatch.setattr(main, "run_market_research", fake_research)
+    result = client.post("/api/v1/research", headers=headers, json={
+        "ticker": "AAPL", "market": "US", "horizon": "swing",
+        "question": "What changed?", "depth": "lean",
+    })
+    assert result.status_code == 200
+
+    history = client.get("/api/v1/research/history", headers=headers)
+    assert history.status_code == 200
+    assert len(history.json()) == 1
+    saved = history.json()[0]
+    assert saved["ticker"] == "AAPL"
+    assert saved["analysis"] == "Evidence summary: fixture data only."
+
+    deleted = client.delete(f"/api/v1/research/history/{saved['id']}", headers=headers)
+    assert deleted.status_code == 204
+    assert client.get("/api/v1/research/history", headers=headers).json() == []
+
+
+def test_research_history_requires_auth(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'research-auth.db'}")
+    monkeypatch.setattr(settings, "jwt_secret_key", "test-only-secret-that-is-longer-than-thirty-two-characters")
+    accounts._engine = None
+    accounts._SessionLocal = None
+    accounts.initialize_database()
+    assert client.get("/api/v1/research/history").status_code == 401
