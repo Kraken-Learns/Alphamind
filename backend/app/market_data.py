@@ -10,7 +10,9 @@ class MarketDataUnavailable(RuntimeError):
     pass
 
 async def fetch_bars(ticker: str, market: str, horizon: str) -> dict:
-    """Fetch licensed-provider OHLCV; bounded in-process TTL cache; never substitutes synthetic data."""
+    """Fetch US-equity OHLCV; bounded in-process TTL cache; never substitutes synthetic data."""
+    if market != "US":
+        raise MarketDataUnavailable("AlphaMind currently supports US equities only.")
     if not settings.twelvedata_api_key:
         raise MarketDataUnavailable("TWELVEDATA_API_KEY is not configured; live analysis is disabled.")
     key = (ticker.upper(), market, horizon)
@@ -20,8 +22,6 @@ async def fetch_bars(ticker: str, market: str, horizon: str) -> dict:
         return cached[1]
     interval = "5min" if horizon == "intraday" else "1day"
     params = {"symbol": ticker.upper(), "interval": interval, "outputsize": 100, "apikey": settings.twelvedata_api_key, "format": "JSON", "timezone": "UTC"}
-    if market == "UK":
-        params["exchange"] = "LSE"
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.get(BASE_URL, params=params)
