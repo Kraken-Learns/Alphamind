@@ -1,5 +1,8 @@
 import 'dart:convert';
-import 'package:material_ui/material_ui.dart';
+// Flutter 3.50 deprecates this compatibility library; material_ui is not yet
+// available as a pub dependency in this app. Keep the stable SDK import for now.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'config.dart';
 
