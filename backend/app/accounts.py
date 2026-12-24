@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from pwdlib import PasswordHash
-from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint, create_engine, select
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, delete, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from backend.app.config import settings
@@ -36,6 +36,20 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+class ResearchRun(Base):
+    __tablename__ = "research_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    ticker: Mapped[str] = mapped_column(String(15), index=True)
+    market: Mapped[str] = mapped_column(String(2), default="US")
+    horizon: Mapped[str] = mapped_column(String(16))
+    question: Mapped[str] = mapped_column(String(1000))
+    depth: Mapped[str] = mapped_column(String(8))
+    analysis: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
 
 
 class WatchlistItem(Base):
@@ -211,5 +225,92 @@ def remove_watchlist_item(ticker: str, user: User = Depends(current_user), db: S
     item = db.scalar(select(WatchlistItem).where(WatchlistItem.user_id == user.id, WatchlistItem.ticker == symbol))
     if item is not None:
         db.delete(item)
+        db.commit()
+    return None
+
+
+# Research history is optional for anonymous research requests. Authenticated
+# runs are retained per user, with a bounded history to prevent unbounded growth.
+def get_optional_db() -> Generator[Session | None, None, None]:
+    if not settings.database_url:
+        yield None
+        return
+    yield from get_db()
+
+
+def optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: Session | None = Depends(get_optional_db),
+) -> User | None:
+    if credentials is None:
+        return None
+    secret = _require_auth_config()
+    if db is None:
+        raise HTTPException(status_code=503, detail="Authenticated research history requires DATABASE_URL.")
+    try:
+        payload = jwt.decode(credentials.credentials, secret, algorithms=["HS256"])
+        user_id = int(payload["sub"])
+    except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired access token.")
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account no longer exists.")
+    return user
+
+
+def save_research_run(
+    db: Session, user: User, *, ticker: str, market: str, horizon: str,
+    question: str, depth: str, analysis: str,
+) -> ResearchRun:
+    record = ResearchRun(
+        user_id=user.id, ticker=ticker, market=market, horizon=horizon,
+        question=question, depth=depth, analysis=analysis,
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    # Keep the most recent 100 runs for each account.
+    old_ids = db.scalars(
+        select(ResearchRun.id)
+        .where(ResearchRun.user_id == user.id)
+        .order_by(ResearchRun.created_at.desc(), ResearchRun.id.desc())
+        .offset(100)
+    ).all()
+    if old_ids:
+        db.execute(delete(ResearchRun).where(ResearchRun.id.in_(old_ids)))
+        db.commit()
+    return record
+
+
+@router.get("/research/history")
+def get_research_history(
+    limit: int = 50,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    if limit < 1 or limit > 100:
+        raise HTTPException(status_code=422, detail="History limit must be between 1 and 100.")
+    rows = db.scalars(
+        select(ResearchRun)
+        .where(ResearchRun.user_id == user.id)
+        .order_by(ResearchRun.created_at.desc(), ResearchRun.id.desc())
+        .limit(limit)
+    ).all()
+    return [{
+        "id": row.id, "ticker": row.ticker, "market": row.market,
+        "horizon": row.horizon, "question": row.question, "depth": row.depth,
+        "analysis": row.analysis, "created_at": row.created_at,
+    } for row in rows]
+
+
+@router.delete("/research/history/{run_id}", status_code=204)
+def delete_research_history_item(
+    run_id: int,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    row = db.scalar(select(ResearchRun).where(ResearchRun.id == run_id, ResearchRun.user_id == user.id))
+    if row is not None:
+        db.delete(row)
         db.commit()
     return None
