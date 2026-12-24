@@ -1,0 +1,139 @@
+# Engineering readiness roadmap
+
+This is the execution backlog for taking AlphaMind from its current research prototype to a production-ready, responsibly operated research SaaS. Status is evidence-based: a capability is not complete merely because it appears in a design or SQL draft.
+
+**Current release posture: NOT READY FOR PUBLIC OR PAID LAUNCH.** The app is research-only and has no broker execution. No production deployment is authorised by this roadmap.
+
+## Current baseline (verified in repository)
+
+| Capability | Status | Evidence / limitation |
+|---|---|---|
+| Flutter web/mobile client foundation | Partial | Flutter web and Android debug build are in CI; iOS signing/store release and end-to-end coverage remain open. |
+| FastAPI backend and deterministic technical indicators | Implemented | SMA20, SMA50, RSI14 and momentum; alignment score is a heuristic, not a probability. |
+| Twelve Data US OHLCV | Implemented, licensing gate open | Provider adapter and bounded in-process cache; validate plan entitlements, freshness and commercial display rights. |
+| Twelve Data company statistics | Implemented, licensing gate open | Fundamentals adapter and UI panel; descriptive data only, not a valuation conclusion. |
+| AI research coordinator/specialists | Partial | Optional lean/deep OpenAI interpretation; missing news/social/macro domains must abstain. |
+| Accounts, watchlists and research history | Partial | PostgreSQL-backed email/password accounts, per-user watchlists and bounded history; recovery, verification and abuse controls absent. |
+| Historical simulation | Prototype | SMA20/SMA50 long/flat simulation; no point-in-time guarantees, corporate-action treatment, robust slippage, walk-forward or out-of-sample evidence. |
+| CI | Partial | Backend tests, Flutter analysis/tests, web and Android debug builds. Current main workflow must be green; Docker image builds, security scanning and deployment smoke tests remain open. |
+| Production persistence | Partial | Railway Postgres with persistent volume is documented; versioned migrations and restore drills absent. |
+| Subscription SaaS | Not implemented | No server-side entitlements, billing lifecycle or webhook verification. |
+| Portfolio analytics/risk | Not implemented | No portfolio-level exposure, concentration, liquidity or drawdown service. |
+| Operations/security/compliance | Not ready | No full observability/SLO, incident process, security review or public-launch approval. |
+
+## Ordered delivery tracks
+
+### P0 — Establish release gates and CI evidence
+- [x] Backend test suite exists and runs in GitHub Actions.
+- [x] Flutter analysis, widget tests, web release build and Android debug build are configured in CI.
+- [ ] Verify the latest `main` CI run is complete and green; preserve the run URL and commit SHA in release notes.
+- [ ] Add Docker build validation for API and web images, dependency/security scanning, secret scanning and a minimal API/web smoke test.
+- [ ] Define required checks and branch protection; never bypass required reviews or checks.
+
+Acceptance: every required CI job passes on the exact release commit; reproducible build artifacts and scan results are retained.
+
+### P1 — Account security and abuse controls
+- [ ] Email verification with expiring, single-use, hashed verification tokens.
+- [ ] Password reset with single-use, short-lived tokens; never disclose whether an email is registered.
+- [ ] Login/register throttling and abuse protection backed by a shared store before multiple replicas.
+- [ ] Token/session lifecycle: explicit token type, issuer/audience validation, rotation/revocation strategy and safe expiry handling.
+- [ ] Security audit events for authentication, account changes and sensitive data access; redact credentials and tokens.
+- [ ] Account export/deletion and retention policy, including research history.
+
+Acceptance: automated tests cover token expiry/replay, verification/reset lifecycle, brute-force throttling, account isolation, deletion and audit redaction. No public signup before this gate is signed off.
+
+### P2 — Shared quotas, rate limits and usage metering
+- [ ] Replace process-local AI request counter with durable, atomic shared quotas.
+- [ ] Add per-account and per-IP request limits with endpoint-specific budgets and safe 429 responses.
+- [ ] Record provider/LLM usage, model, token/call counts, user, timestamp and estimated cost; do not treat a call-count ceiling as a currency budget.
+- [ ] Enforce free/premium quotas server-side and add provider-side spend alerts.
+- [ ] Add concurrency, reset-boundary and multi-instance tests.
+
+Acceptance: quota enforcement remains correct across concurrent requests, restarts and multiple API replicas; cost/usage reports reconcile with provider data.
+
+### P3 — Database lifecycle and recovery
+- [ ] Introduce Alembic (or an equivalent versioned migration system) for the live SQLAlchemy schema.
+- [ ] Reconcile the existing ORM account schema with the future SQL schema; do not run the draft SQL blindly against production.
+- [ ] Add automated encrypted backups, retention and access controls.
+- [ ] Document and rehearse point-in-time restore into an isolated environment.
+- [ ] Add migration rollback/forward-repair procedures and schema compatibility checks.
+
+Acceptance: clean database upgrades from empty and current supported versions; a restore drill is timed, verified and documented before launch.
+
+### P4 — Durable evidence and signal provenance
+- [ ] Implement versioned migrations for assets, providers, source documents, evidence, signals, evaluations and model versions only after schema design review.
+- [ ] Persist source/provider, publisher, canonical URL, publication time, retrieval time, content hash, licence reference, data version and expiry.
+- [ ] Persist research run input hashes, model/prompt versions, agent outputs, evidence references and abstention reasons.
+- [ ] Implement freshness/expiry policies, idempotent ingestion, deduplication and deletion/retention controls.
+- [ ] Ensure API/UI visibly distinguish live, delayed, cached, stale, demo and unavailable data.
+
+Acceptance: every displayed research claim can be traced to permitted source evidence and its as-of time; stale/missing evidence causes abstention or explicit degraded status.
+
+### P5 — Quantitative validation and research integrity
+- [ ] Define point-in-time datasets and prevent look-ahead, survivorship and corporate-action leakage.
+- [ ] Add benchmark-aware return calculations and realistic commissions, spread, slippage, liquidity constraints and turnover.
+- [ ] Add walk-forward, out-of-sample and regime-sliced evaluation with reproducible dataset/model/config hashes.
+- [ ] Measure calibration, hit rate, precision/recall where applicable, drawdown, volatility, Sharpe/Sortino with caveats, turnover and confidence intervals.
+- [ ] Compare against simple baselines and retain negative/failed experiment results.
+- [ ] Keep heuristic alignment scores explicitly labelled as heuristics until calibrated and independently validated.
+
+Acceptance: published performance claims have reproducible methodology, leakage tests, out-of-sample results, uncertainty and baseline comparisons. Backtests are never described as proof of future returns.
+
+### P6 — Licensed intelligence integrations
+- [ ] Create provider interfaces for filings, news and macro data without enabling feeds before contracts and entitlements are verified.
+- [ ] Add provenance, licence metadata, rate limits, retry/backoff, cache TTL, provider health and data-quality checks.
+- [ ] Integrate filings/news/macro only after legal/commercial approval and secure credentials are supplied.
+- [ ] Integrate social sentiment only where platform terms permit collection, storage and redistribution; add manipulation/representativeness controls.
+- [ ] Add tests proving unsupported or unavailable evidence domains abstain rather than hallucinate.
+
+Acceptance: each feed has documented contractual permission, entitlement checks, source attribution, retention policy and freshness tests. No unlicensed ingestion or redistribution.
+
+### P7 — Portfolio analytics and deterministic risk
+- [ ] Add user-defined portfolio/watchlist holdings without connecting to a broker.
+- [ ] Calculate position weights, sector/asset concentration, volatility, drawdown, liquidity and correlated exposure from sourced data.
+- [ ] Add deterministic risk gates and explainable warnings; AI may explain but cannot override them.
+- [ ] Clearly label delayed/missing prices and avoid personal investment recommendations.
+
+Acceptance: risk calculations are deterministic, unit-tested, explainable and fail safely on incomplete data. No order routing or broker execution.
+
+### P8 — Subscription and paid SaaS controls
+- [ ] Define free/premium entitlements and feature/usage matrix.
+- [ ] Enforce entitlements on every protected backend endpoint; UI visibility is not security.
+- [ ] Integrate a payment provider only after account ownership, legal entity, tax and contract prerequisites are met.
+- [ ] Verify webhook signatures, idempotency, replay protection, lifecycle transitions, refunds and cancellation.
+- [ ] Add billing reconciliation, customer support/admin workflows and audit trails.
+
+Acceptance: entitlement tests cover every tier and lifecycle state; no paid launch until payment/legal/tax setup and webhook security are reviewed.
+
+### P9 — Observability and operational resilience
+- [ ] Add structured logs, request IDs, redaction, metrics and distributed tracing where justified.
+- [ ] Define availability/latency/error/provider-freshness SLOs and actionable alerts.
+- [ ] Add provider timeout/retry/circuit-breaker policy and graceful degradation.
+- [ ] Add incident response, escalation, security incident and provider outage runbooks.
+- [ ] Add dependency health, backup age, quota exhaustion and cost anomaly monitoring.
+
+Acceptance: staging drills demonstrate detection, diagnosis and recovery for API failure, provider outage, quota exhaustion and database restore.
+
+### P10 — Product quality and release readiness
+- [ ] Complete accessible responsive web/mobile flows for onboarding, authentication, scanner, fundamentals, research history and watchlists.
+- [ ] Add integration and end-to-end tests against a deterministic staging environment.
+- [ ] Add iOS release build/signing, Android signing, store metadata/privacy disclosures and staged rollout/rollback checklists.
+- [ ] Verify data freshness and disclaimers across all surfaces; remove misleading placeholder/demo affordances from live paths.
+- [ ] Complete privacy, security, licensing, consumer-protection and app-store policy review with qualified human reviewers.
+
+Acceptance: release candidate passes accessibility, E2E, device, security and operational checklists; all external approvals are recorded.
+
+## External prerequisites (cannot be fabricated by engineering)
+- Twelve Data commercial/redistribution entitlement and any additional data-provider contracts.
+- Production secrets and owner-controlled payment/provider accounts.
+- Legal, privacy, tax, regulatory and app-store review.
+- Human approval of production deployment and release.
+
+## Execution rules
+1. Work one bounded milestone at a time on an isolated branch.
+2. Write acceptance criteria and tests before calling a milestone complete.
+3. Keep the roadmap status and evidence links current in every PR.
+4. Merge only after all required CI checks are green and the diff is reviewed; never self-approve or bypass branch protections.
+5. Do not deploy, alter production infrastructure/secrets/billing, run destructive migrations, add unlicensed feeds or enable broker execution without separate explicit approval.
+6. If a milestone depends on a contract, credential, account, legal decision or owner-only action, implement only the safe interface and mark the dependency blocked.
+7. **Do not label AlphaMind launch-ready until all applicable P0–P10 acceptance gates are evidenced and the owner has approved the release.**
