@@ -126,8 +126,7 @@ jobs:
         with:
           name: alphamind-engineering-loop-output
           path: |
-            /tmp/engineering-loop.patch
-            /tmp/engineering-loop-summary.md
+             .engineering-loop-output/
           if-no-files-found: error
           retention-days: 3
 
@@ -150,14 +149,14 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: alphamind-engineering-loop-output
-          path: /tmp/engineering-loop-output
+          path: .engineering-loop-output
 
       - name: Apply patch if the agent made a change
         id: patch
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -s /tmp/engineering-loop-output/engineering-loop.patch ]; then
+          if [ ! -s .engineering-loop-output/engineering-loop.patch ]; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
             echo "No repository changes proposed in this cycle."
             exit 0
@@ -175,7 +174,7 @@ jobs:
           delete-branch: true
           commit-message: "Propose bounded Alphamind roadmap increment"
           title: "Engineering loop: propose next roadmap increment"
-          body-path: /tmp/engineering-loop-output/engineering-loop-summary.md
+          body-path: .engineering-loop-output/engineering-loop-summary.md
           draft: true
 
       # GITHUB_TOKEN-created PRs do not automatically trigger other workflows.
