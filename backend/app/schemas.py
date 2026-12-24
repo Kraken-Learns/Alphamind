@@ -1,7 +1,7 @@
 from typing import Literal
 from pydantic import BaseModel, Field
 
-Market = Literal["US", "UK"]
+Market = Literal["US"]
 Horizon = Literal["intraday", "swing"]
 AnalysisDepth = Literal["lean", "deep"]
 
