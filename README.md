@@ -2,35 +2,41 @@
 
 AI-assisted market intelligence for US equities: intraday and 1–10 day swing research, bullish/bearish/neutral outcomes. Research only; no broker execution.
 
-## Lean MVP architecture
+## Architecture
 
 - Flutter client foundation for Android, iOS and Web.
 - FastAPI API; deterministic Python technical analysis is the default and requires no LLM call.
-- Optional OpenAI interpretation: one AI call by default (depth="lean"). Explicit depth="deep" retains the seven-specialist market swarm and multi-pass synthesis.
-- Engineering review defaults to one coordinator call; depth="deep" opts into five parallel reviewers plus coordinator.
-- Twelve Data OHLCV adapter for US and LSE symbols, with bounded in-process caching (60 seconds intraday, 15 minutes swing by default).
+- Twelve Data OHLCV adapter for US equities only, with bounded in-process caching (60 seconds intraday, 15 minutes swing by default).
 - Deterministic SMA20, SMA50, RSI14 and momentum indicators. Alignment score is a heuristic, not a probability.
+- Optional OpenAI interpretation: one AI call by default (depth="lean"); explicit depth="deep" enables the specialist research swarm.
+- PostgreSQL-backed email/password accounts and private per-user watchlists. Requires DATABASE_URL and JWT_SECRET_KEY.
 - Daily AI request guard defaults to 100 calls per UTC day. Configure AI_DAILY_CALL_LIMIT; zero blocks AI requests.
-- PostgreSQL, Redis, persistent agent workers and scheduled jobs are deferred until authentication, billing, durable history or queue workloads require them.
 - GitHub Actions backend tests and Flutter checks.
 
 ## Local development
 
 1. Copy .env.example to .env.
 2. Add TWELVEDATA_API_KEY for live OHLCV. Add OPENAI_API_KEY only for AI research/review.
-3. Run docker compose up --build (API only).
-4. API health: http://localhost:8000/health; docs: http://localhost:8000/docs.
+3. For accounts, configure DATABASE_URL (local PostgreSQL or SQLite for local development only) and a random JWT_SECRET_KEY of at least 32 characters.
+4. Run docker compose up --build (API only).
+5. API health: http://localhost:8000/health; docs: http://localhost:8000/docs.
 
 Run Flutter from apps/mobile: flutter pub get, then flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000. Android emulator: http://10.0.2.2:8000.
 
 ## API
 
 - GET /api/v1/signals — synthetic fixtures only, explicitly labelled DEMO.
-- GET /api/v1/market/AAPL/analysis?market=US&horizon=swing — deterministic provider-backed analysis, no AI call.
-- GET /api/v1/market/VOD/analysis?market=UK&horizon=swing — LSE analysis; provider symbol mapping/entitlement may vary.
+- GET /api/v1/market/universe — starter US ticker universe.
+- GET /api/v1/market/scan?tickers=AAPL,MSFT&horizon=swing — provider-backed scan, up to 10 tickers.
+- GET /api/v1/market/AAPL/analysis?market=US&horizon=swing — deterministic provider-backed analysis.
 - GET /api/v1/market/AAPL/backtest?market=US&horizon=swing&cost_bps=5 — historical SMA20/SMA50 long/flat simulation.
-- POST /api/v1/research — AI interpretation; defaults to one-call lean mode. Set depth to deep for the specialist swarm.
-- POST /api/v1/engineering/review — proposal-only review; defaults to one call. Set depth to deep for five independent reviewers.
+- POST /api/v1/auth/register and POST /api/v1/auth/login — email/password account creation and bearer-token login.
+- GET /api/v1/auth/me — current authenticated account.
+- GET /api/v1/watchlist — list the authenticated user's saved tickers.
+- POST /api/v1/watchlist/{ticker} — add a ticker to the authenticated user's watchlist.
+- DELETE /api/v1/watchlist/{ticker} — remove a ticker from the authenticated user's watchlist.
+- POST /api/v1/research — optional AI interpretation; defaults to one-call lean mode.
+- POST /api/v1/engineering/review — proposal-only engineering review.
 
 ## Cost envelope and limits
 
@@ -46,11 +52,13 @@ The score is a transparent heuristic, not a trained model or probability of prof
 
 ## Product and release governance
 
-Subscription SaaS (free and premium) remains the product direction, but authentication, server-side subscription enforcement, billing, user/watchlist persistence, monitoring, mobile signing/store submission and production deployment remain outstanding. No broker integration or order execution. Engineering agents only propose; humans approve code merges, deployments and model promotions.
+Subscription SaaS (free and premium) remains the product direction. Basic email/password authentication and per-user watchlists are implemented, but email verification, password reset, abuse/rate limiting, subscription enforcement, billing, durable signal history, monitoring, mobile signing/store submission and production launch checks remain outstanding. Configure a managed PostgreSQL DATABASE_URL and a random JWT_SECRET_KEY (at least 32 characters) before enabling accounts in Railway. Do not use ephemeral SQLite storage for production accounts.
+
+No broker integration or order execution. Engineering agents only propose; humans approve code merges, deployments and model promotions.
 
 ## Deployment
 
-See docs/railway-deployment.md. Railway API and Flutter web services are separate. Keep one API replica while using process-local cache and AI metering. Provision database/Redis only when a feature demonstrably requires them.
+See docs/railway-deployment.md. Railway API and Flutter web services are separate. Keep one API replica while using process-local cache and AI metering. Provision a managed PostgreSQL service for accounts and watchlists.
 
 ## Disclaimer
 
