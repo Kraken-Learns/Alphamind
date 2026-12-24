@@ -5,6 +5,9 @@ class Settings(BaseSettings):
     openai_api_key: str | None = None
     openai_model: str = "gpt-4.1-mini"
     twelvedata_api_key: str | None = None
+    database_url: str | None = None
+    jwt_secret_key: str | None = None
+    jwt_access_token_expire_minutes: int = 60
     cors_origins: str = "http://localhost:5000,http://localhost:8000,http://localhost:3000"
     market_data_cache_ttl_intraday: int = 60
     market_data_cache_ttl_swing: int = 900
