@@ -431,17 +431,26 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
       ).timeout(const Duration(seconds: 20));
       if (response.statusCode == 401) {
         await _secureStorage.delete(key: _sessionKey);
-        if (mounted) setState(() {
-          _token = null; _accountEmail = null; _watchlist = []; _researchHistory = [];
-        });
+        if (mounted) {
+          setState(() {
+            _token = null;
+            _accountEmail = null;
+            _watchlist = [];
+            _researchHistory = [];
+          });
+        }
         return;
       }
       if (response.statusCode != 200) {
         throw Exception('Research history unavailable (${response.statusCode})');
       }
       final rows = jsonDecode(response.body) as List;
-      if (mounted) setState(() => _researchHistory =
-          rows.map((e) => Map<String, dynamic>.from(e as Map)).toList());
+      if (mounted) {
+          setState(() {
+            _researchHistory =
+                rows.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          });
+        }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -458,8 +467,11 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
       if (response.statusCode != 204) {
         throw Exception('Could not delete saved research (${response.statusCode})');
       }
-      if (mounted) setState(() =>
-          _researchHistory.removeWhere((item) => item['id'] == id));
+      if (mounted) {
+          setState(() {
+            _researchHistory.removeWhere((item) => item['id'] == id);
+          });
+        }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     }
