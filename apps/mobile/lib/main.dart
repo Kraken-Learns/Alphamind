@@ -95,6 +95,8 @@ class _DashboardPageState extends State<DashboardPage> {
         const _AccountWatchlistPanel(),
         const SizedBox(height: 16),
         const _MarketAnalysisPanel(),
+        const SizedBox(height: 16),
+        const _BacktestPanel(),
         const SizedBox(height: 20),
         const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Text('Example signals', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
@@ -613,6 +615,148 @@ class _MarketAnalysisPanelState extends State<_MarketAnalysisPanel> {
       ],
     )),
   );
+}
+
+
+class _BacktestPanel extends StatefulWidget {
+  const _BacktestPanel();
+  @override
+  State<_BacktestPanel> createState() => _BacktestPanelState();
+}
+
+class _BacktestPanelState extends State<_BacktestPanel> {
+  final _ticker = TextEditingController(text: 'AAPL');
+  final _cost = TextEditingController(text: '5');
+  bool _busy = false;
+  String? _error;
+  Map<String, dynamic>? _result;
+
+  Future<void> _runBacktest() async {
+    final symbol = _ticker.text.trim().toUpperCase();
+    final cost = double.tryParse(_cost.text.trim());
+    if (!RegExp(r'^[A-Z][A-Z0-9.-]{0,14}
+  final Signal signal;
+  final Color color;
+  const _SignalCard({required this.signal, required this.color});
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 12), color: _panel,
+    child: Padding(padding: const EdgeInsets.all(16), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(signal.ticker, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+          Text(signal.direction.toUpperCase(), style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+        ]),
+        const SizedBox(height: 4),
+        Text('${signal.company} · ${signal.market} · ${signal.horizon}',
+          style: const TextStyle(color: _muted, fontSize: 12)),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(value: (signal.score / 100).clamp(0, 1),
+              minHeight: 7, backgroundColor: Colors.white12, color: color))),
+          const SizedBox(width: 12),
+          Text('${signal.score}/100', style: const TextStyle(fontWeight: FontWeight.bold)),
+        ]),
+        const SizedBox(height: 10),
+        Text(signal.summary, style: const TextStyle(color: Colors.white70)),
+        const SizedBox(height: 8),
+        Text(signal.status, style: const TextStyle(color: Color(0xFFFFC66D), fontSize: 10, letterSpacing: 1.5)),
+      ],
+    )),
+  );
+}
+).hasMatch(symbol)) {
+      setState(() => _error = 'Enter a valid US ticker symbol.');
+      return;
+    }
+    if (cost == null || cost < 0 || cost > 100) {
+      setState(() => _error = 'Trading cost must be between 0 and 100 basis points.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; _result = null; });
+    try {
+      final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/v1/market/$symbol/backtest')
+          .replace(queryParameters: {'market': 'US', 'horizon': 'swing', 'cost_bps': cost.toString()});
+      final response = await http.get(uri).timeout(const Duration(seconds: 45));
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode != 200) throw Exception(body['detail'] ?? 'Backtest unavailable');
+      if (mounted) setState(() => _result = body);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() { _ticker.dispose(); _cost.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    color: _panel,
+    child: Padding(padding: const EdgeInsets.all(16), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('HISTORICAL STRATEGY TEST', style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: _muted)),
+        const SizedBox(height: 8),
+        const Text('Test a simple moving-average rule', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        const Text('Daily US bars · SMA20/SMA50 long/flat · compared with buy-and-hold.',
+          style: TextStyle(color: _muted, fontSize: 12)),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(flex: 2, child: TextField(controller: _ticker,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(labelText: 'US ticker', border: OutlineInputBorder(), isDense: true))),
+          const SizedBox(width: 8),
+          Expanded(child: TextField(controller: _cost, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Cost (bps)', border: OutlineInputBorder(), isDense: true))),
+        ]),
+        const SizedBox(height: 10),
+        SizedBox(width: double.infinity, child: FilledButton.icon(
+          onPressed: _busy ? null : _runBacktest,
+          icon: _busy ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.science_outlined, size: 17),
+          label: Text(_busy ? 'Testing…' : 'Run historical test'))),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(_error!, style: const TextStyle(color: Color(0xFFFF9999), fontSize: 12)),
+        ],
+        if (_result != null) ...[
+          const SizedBox(height: 14),
+          Text('${_result!['ticker']} · ${_result!['observations']} return periods',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          _backtestMetrics('SMA20 / SMA50 strategy', _result!['strategy'] as Map<String, dynamic>),
+          const SizedBox(height: 8),
+          _backtestMetrics('Buy-and-hold benchmark', _result!['buy_and_hold_benchmark'] as Map<String, dynamic>),
+          const SizedBox(height: 8),
+          Text('Market exposure: ${_result!['exposure_pct']}% · Cost: ${_result!['cost_bps_per_position_change']} bps per position change',
+            style: const TextStyle(color: Colors.white70, fontSize: 11)),
+          const SizedBox(height: 10),
+          const Text('Historical simulation only. Simplified execution; excludes spreads, slippage, taxes, corporate actions and survivorship bias. Past results do not establish a trading edge.',
+            style: TextStyle(color: Color(0xFFFFC66D), fontSize: 11)),
+        ],
+      ],
+    )),
+  );
+
+  Widget _backtestMetrics(String label, Map<String, dynamic> metrics) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(color: const Color(0xFF0D1822), borderRadius: BorderRadius.circular(10)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 16, runSpacing: 8, children: [
+        _metric('Return', '${metrics['total_return_pct']}%'),
+        _metric('Max drawdown', '${metrics['max_drawdown_pct']}%'),
+        _metric('Positive periods', '${metrics['positive_periods_pct']}%'),
+      ]),
+    ]),
+  );
+
+  Widget _metric(String label, dynamic value) => Text('$label: $value',
+    style: const TextStyle(color: Colors.white70, fontSize: 11));
 }
 
 class _SignalCard extends StatelessWidget {
