@@ -183,10 +183,13 @@ def _registration_client_ip(request: Request) -> str | None:
     """
     if request.client is None or not request.client.host:
         return None
+    peer_host = request.client.host
     try:
-        peer = ipaddress.ip_address(request.client.host)
+        peer = ipaddress.ip_address(peer_host)
     except ValueError:
-        return None
+        # Non-IP ASGI peers (for example Starlette's local "testclient") are
+        # never trusted proxies, but remain a valid peer-only rate-limit key.
+        return peer_host
 
     configured = [item.strip() for item in settings.trusted_proxy_cidrs.split(",") if item.strip()]
     try:
