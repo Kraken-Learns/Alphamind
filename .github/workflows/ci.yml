@@ -32,10 +32,7 @@ jobs:
       - working-directory: apps/mobile
         run: flutter create . --platforms=android,ios
       - working-directory: apps/mobile
-        run: flutter pub get
-      - name: Temporary lockfile resolution capture
-        working-directory: apps/mobile
-        run: cat pubspec.lock
+        run: flutter pub get --enforce-lockfile
       - working-directory: apps/mobile
         run: flutter analyze
       - working-directory: apps/mobile
@@ -157,3 +154,11 @@ jobs:
       - name: Scan repository for leaked secrets
         run: |
           docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.2 detect --source=/repo --no-git --redact --exit-code 1
+
+  flutter-security:
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.7.1
+    with:
+      scan-args: |-
+        --lockfile=./apps/mobile/pubspec.lock
+      upload-sarif: false
+      fail-on-vuln: true
