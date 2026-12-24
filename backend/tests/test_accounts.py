@@ -193,3 +193,52 @@ def test_logout_revokes_access_token_immediately(monkeypatch, tmp_path):
         "question": "Should revoked sessions be rejected?", "depth": "lean",
     })
     assert research.status_code == 401
+
+
+
+def test_account_sessions_can_be_listed_and_revoked_without_cross_account_access(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'session-management.db'}")
+    monkeypatch.setattr(settings, "jwt_secret_key", "test-only-secret-that-is-longer-than-thirty-two-characters")
+    accounts._engine = None
+    accounts._SessionLocal = None
+    accounts.initialize_database()
+
+    first = client.post("/api/v1/auth/register", json={
+        "email": "sessions-one@example.com", "password": "a-very-long-test-password",
+    })
+    second = client.post("/api/v1/auth/register", json={
+        "email": "sessions-two@example.com", "password": "a-very-long-test-password",
+    })
+    assert first.status_code == second.status_code == 201
+    first_headers = {"Authorization": f"Bearer {first.json()['access_token']}"}
+    second_headers = {"Authorization": f"Bearer {second.json()['access_token']}"}
+
+    # A second login creates another independent session for the first account.
+    another_login = client.post("/api/v1/auth/login", json={
+        "email": "sessions-one@example.com", "password": "a-very-long-test-password",
+    })
+    assert another_login.status_code == 200
+    another_headers = {"Authorization": f"Bearer {another_login.json()['access_token']}"}
+
+    listed = client.get("/api/v1/auth/sessions", headers=first_headers)
+    assert listed.status_code == 200
+    assert len(listed.json()) == 2
+    current = next(item for item in listed.json() if item["current"])
+    other = next(item for item in listed.json() if not item["current"])
+    assert current["session_id"]
+    assert current["expires_at"]
+
+    # An account cannot revoke another account's session, and the response
+    # does not disclose whether the supplied session ID exists.
+    second_sessions = client.get("/api/v1/auth/sessions", headers=second_headers)
+    assert second_sessions.status_code == 200
+    foreign_session_id = second_sessions.json()[0]["session_id"]
+    assert client.delete(
+        f"/api/v1/auth/sessions/{foreign_session_id}", headers=first_headers,
+    ).status_code == 204
+    assert client.get("/api/v1/auth/me", headers=second_headers).status_code == 200
+
+    revoked = client.delete(f"/api/v1/auth/sessions/{other['session_id']}", headers=first_headers)
+    assert revoked.status_code == 204
+    assert client.get("/api/v1/auth/me", headers=another_headers).status_code == 401
+    assert client.get("/api/v1/auth/me", headers=first_headers).status_code == 200

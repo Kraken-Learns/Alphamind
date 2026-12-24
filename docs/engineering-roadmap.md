@@ -15,11 +15,15 @@ This is the execution backlog for taking AlphaMind from its current research pro
 | AI research coordinator/specialists | Partial | Optional lean/deep OpenAI interpretation; missing news/social/macro domains must abstain. |
 | Accounts, watchlists and research history | Partial | PostgreSQL-backed email/password accounts, per-user watchlists and bounded history; recovery, verification and abuse controls absent. |
 | Historical simulation | Prototype | SMA20/SMA50 long/flat simulation; no point-in-time guarantees, corporate-action treatment, robust slippage, walk-forward or out-of-sample evidence. |
-| CI | Partial | Main CI is green on `28f32bc` (run #151). PR #10 adds Python dependency audit, Gitleaks, API health and web homepage/API-proxy smoke tests; Flutter dependency locking/scanning and owner-side branch protection remain open. |
+| CI | Partial | Main CI is green on `28f32bc` (run #151). PR #10 adds Python dependency audit, Gitleaks, API health and web homepage/API-proxy smoke tests; owner-side branch protection remains open. |
 | Production persistence | Partial | Railway Postgres with persistent volume is documented; versioned migrations and restore drills absent. |
 | Subscription SaaS | Not implemented | No server-side entitlements, billing lifecycle or webhook verification. |
 | Portfolio analytics/risk | Not implemented | No portfolio-level exposure, concentration, liquidity or drawdown service. |
 | Operations/security/compliance | Not ready | No full observability/SLO, incident process, security review or public-launch approval. |
+
+## Product scope and market coverage
+
+AlphaMind is a US and UK equities research and portfolio intelligence product, not a crypto product. The current backend and Twelve Data adapter support US equities only; UK exchange coverage, exchange-aware symbol identity, currency handling (GBP/USD), and UK-specific data validation remain explicit product-critical work. Do not represent UK coverage as available until the data source, symbol mapping, entitlements and tests are verified.
 
 ## Ordered delivery tracks
 
@@ -29,8 +33,9 @@ This is the execution backlog for taking AlphaMind from its current research pro
 - [x] Verify the latest `main` CI run is complete and green; commit `28f32bc` (run https://github.com/Kraken-Learns/Alphamind/actions/runs/51580509893).
 - [x] Add Docker build validation for API and web images (PR #3; CI run https://github.com/Kraken-Learns/Alphamind/actions/runs/51554352282).
 - [x] Add a minimal API container `/health` smoke test after the API image build in CI (PR #9; exact-head CI run https://github.com/Kraken-Learns/Alphamind/actions/runs/51579805579).
-- [x] Add Python dependency vulnerability scanning (`pip-audit`) and repository secret scanning (Gitleaks); exact-head PR #10 CI run passed (https://github.com/Kraken-Learns/Alphamind/actions/runs/51580873633). Initial scan found vulnerable pytest 8.4.2 (PYSEC-2026-1845); pytest is now dev-only with patched minimum 9.0.3. Flutter dependency locking/scanning remains open.
+- [x] Add Python dependency vulnerability scanning (`pip-audit`) and repository secret scanning (Gitleaks); exact-head PR #10 CI run passed (https://github.com/Kraken-Learns/Alphamind/actions/runs/51580873633). Initial scan found vulnerable pytest 8.4.2 (PYSEC-2026-1845); pytest is now dev-only with patched minimum 9.0.3.
 - [x] Add a web-container homepage and web-to-API proxy smoke test; exact-head PR #10 CI run passed (https://github.com/Kraken-Learns/Alphamind/actions/runs/51580873633).
+- [x] Commit the Flutter dependency lockfile, enforce it in CI and scan the resolved lockfile with OSV; exact-head PR #11 CI run #157 passed all five jobs (https://github.com/Kraken-Learns/Alphamind/actions/runs/51586040870); merged as `1f19091`.
 - [ ] Define required checks and branch protection; no repository rulesets are configured, and the connected GitHub integration cannot read classic branch-protection settings (403). Owner must configure/verify the `backend`, `flutter`, `docker` and `security` checks; never bypass required reviews or checks.
 
 Acceptance: every required CI job passes on the exact release commit; reproducible build artifacts and scan results are retained.
@@ -39,7 +44,7 @@ Acceptance: every required CI job passes on the exact release commit; reproducib
 - [ ] Email verification with expiring, single-use, hashed verification tokens.
 - [ ] Password reset with single-use, short-lived tokens; never disclose whether an email is registered.
 - [~] Login attempts are atomically rate-limited per normalized account identifier in shared PostgreSQL/SQLite persistence; registration and trusted-proxy-aware IP throttling remain open.
-- [~] Access JWTs now require explicit type, issuer, audience, issued-at, expiry and session ID claims; persistent server-side sessions support immediate logout/revocation. Refresh-token rotation and session-management UI remain open.
+- [~] Access JWTs now require explicit type, issuer, audience, issued-at, expiry and session ID claims; persistent server-side sessions support immediate logout/revocation. PR #12 adds authenticated session listing/revocation API endpoints with account isolation tests; refresh-token rotation and client session-management UI remain open.
 - [ ] Security audit events for authentication, account changes and sensitive data access; redact credentials and tokens.
 - [ ] Account export/deletion and retention policy, including research history.
 

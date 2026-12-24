@@ -157,6 +157,12 @@ class WatchlistResponse(BaseModel):
     created_at: datetime
 
 
+class SessionResponse(BaseModel):
+    session_id: str
+    expires_at: datetime
+    current: bool
+
+
 def _normalise_email(email: str) -> str:
     value = email.strip().lower()
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
@@ -325,6 +331,54 @@ def logout(
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
         raise HTTPException(status_code=401, detail="Invalid or expired access token.")
     if session.revoked_at is None:
+        session.revoked_at = datetime.now(timezone.utc)
+        db.commit()
+    return None
+
+
+@router.get("/auth/sessions", response_model=list[SessionResponse])
+def list_auth_sessions(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    # current_user has already validated the bearer token and its active session.
+    payload = _decode_access_token(credentials.credentials)
+    now = datetime.now(timezone.utc)
+    sessions = db.scalars(
+        select(AuthSession)
+        .where(
+            AuthSession.user_id == user.id,
+            AuthSession.revoked_at.is_(None),
+            AuthSession.expires_at > now,
+        )
+        .order_by(AuthSession.expires_at.desc())
+    ).all()
+    return [
+        SessionResponse(
+            session_id=item.jti,
+            expires_at=item.expires_at,
+            current=item.jti == payload["jti"],
+        )
+        for item in sessions
+    ]
+
+
+@router.delete("/auth/sessions/{session_id}", status_code=204)
+def revoke_auth_session(
+    session_id: str,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    # Return the same response for unknown and other users\' sessions to avoid
+    # exposing whether another account has a particular session identifier.
+    session = db.scalar(
+        select(AuthSession).where(
+            AuthSession.jti == session_id,
+            AuthSession.user_id == user.id,
+        )
+    )
+    if session is not None and session.revoked_at is None:
         session.revoked_at = datetime.now(timezone.utc)
         db.commit()
     return None
