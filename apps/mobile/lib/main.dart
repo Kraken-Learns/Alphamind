@@ -148,7 +148,10 @@ class _LiveScannerPanelState extends State<_LiveScannerPanel> {
 
   Future<void> _scan() async {
     final symbols = _tickers.text.trim().toUpperCase();
-    if (symbols.isEmpty) { setState(() => _error = 'Enter at least one US ticker.'); return; }
+    if (symbols.isEmpty) {
+      setState(() => _error = 'Enter at least one US ticker.');
+      return;
+    }
     setState(() { _busy = true; _error = null; _results = []; _failures = []; });
     try {
       final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/v1/market/scan')
@@ -161,7 +164,8 @@ class _LiveScannerPanelState extends State<_LiveScannerPanel> {
       if (mounted) setState(() {
         _results = rows;
         _failures = body['failures'] as List? ?? [];
-        _retrievedAt = rows.isNotEmpty ? rows.first['data']?['retrieved_at']?.toString() : null;
+        final firstData = rows.isNotEmpty ? rows.first['data'] : null;
+        _retrievedAt = firstData is Map ? firstData['retrieved_at']?.toString() : null;
         if (rows.isEmpty) _error = 'No symbols could be analysed. Check the ticker symbols and data provider.';
       });
     } catch (e) {
