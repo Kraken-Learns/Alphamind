@@ -1,3 +1,7 @@
+import hashlib
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
 from fastapi.testclient import TestClient
 
 from backend.app import accounts
@@ -364,3 +368,81 @@ def test_registration_ip_fails_closed_on_invalid_proxy_configuration(monkeypatch
         "server": ("testserver", 80),
     })
     assert accounts._registration_client_ip(request) == "10.0.0.5"
+
+
+def test_email_verification_tokens_are_hashed_single_use_and_gate_login(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'email-verification.db'}")
+    monkeypatch.setattr(settings, "jwt_secret_key", "test-only-secret-that-is-longer-than-thirty-two-characters")
+    monkeypatch.setattr(settings, "auth_require_verified_email", True)
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.test")
+    monkeypatch.setattr(settings, "smtp_from_email", "security@example.test")
+    accounts._engine = None
+    accounts._SessionLocal = None
+    accounts.initialize_database()
+    delivered = []
+    monkeypatch.setattr(accounts, "_send_verification_email", lambda email, token: delivered.append((email, token)))
+
+    payload = {"email": "verify@example.com", "password": "a-very-long-test-password"}
+    registered = client.post("/api/v1/auth/register", json=payload)
+    assert registered.status_code == 202
+    assert "access_token" not in registered.json()
+    assert delivered and delivered[0][0] == payload["email"]
+    raw_token = delivered[0][1]
+
+    assert client.post("/api/v1/auth/login", json=payload).status_code == 403
+    _, factory = accounts._database()
+    with factory() as db:
+        stored = db.scalar(select(accounts.EmailVerificationToken))
+        assert stored.token_hash != raw_token
+        assert stored.token_hash == hashlib.sha256(raw_token.encode()).hexdigest()
+        assert stored.used_at is None
+
+    verified = client.post("/api/v1/auth/verify-email", json={"token": raw_token})
+    assert verified.status_code == 200
+    assert verified.json() == {"verified": True}
+    assert client.post("/api/v1/auth/verify-email", json={"token": raw_token}).status_code == 400
+    assert client.post("/api/v1/auth/login", json=payload).status_code == 200
+
+
+def test_email_verification_resend_does_not_disclose_account_existence(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'email-resend.db'}")
+    monkeypatch.setattr(settings, "jwt_secret_key", "test-only-secret-that-is-longer-than-thirty-two-characters")
+    monkeypatch.setattr(settings, "auth_require_verified_email", True)
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.test")
+    monkeypatch.setattr(settings, "smtp_from_email", "security@example.test")
+    accounts._engine = None
+    accounts._SessionLocal = None
+    accounts.initialize_database()
+    delivered = []
+    monkeypatch.setattr(accounts, "_send_verification_email", lambda email, token: delivered.append(email))
+
+    assert client.post("/api/v1/auth/register", json={
+        "email": "resend@example.com", "password": "a-very-long-test-password",
+    }).status_code == 202
+    existing = client.post("/api/v1/auth/verification/resend", json={"email": "resend@example.com"})
+    missing = client.post("/api/v1/auth/verification/resend", json={"email": "missing@example.com"})
+    assert existing.status_code == missing.status_code == 202
+    assert existing.json() == missing.json()
+    assert delivered.count("resend@example.com") == 2
+
+
+def test_email_verification_expired_token_is_rejected(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'email-expired.db'}")
+    monkeypatch.setattr(settings, "jwt_secret_key", "test-only-secret-that-is-longer-than-thirty-two-characters")
+    monkeypatch.setattr(settings, "auth_require_verified_email", True)
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.test")
+    monkeypatch.setattr(settings, "smtp_from_email", "security@example.test")
+    accounts._engine = None
+    accounts._SessionLocal = None
+    accounts.initialize_database()
+    delivered = []
+    monkeypatch.setattr(accounts, "_send_verification_email", lambda email, token: delivered.append(token))
+    assert client.post("/api/v1/auth/register", json={
+        "email": "expired@example.com", "password": "a-very-long-test-password",
+    }).status_code == 202
+    _, factory = accounts._database()
+    with factory() as db:
+        token = db.scalar(select(accounts.EmailVerificationToken))
+        token.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+    assert client.post("/api/v1/auth/verify-email", json={"token": delivered[0]}).status_code == 400
