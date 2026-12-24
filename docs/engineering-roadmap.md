@@ -16,7 +16,7 @@ This is the execution backlog for taking AlphaMind from its current research pro
 | Accounts, watchlists and research history | Partial | PostgreSQL-backed email/password accounts, per-user watchlists and bounded history; recovery, verification and abuse controls absent. |
 | Historical simulation | Prototype | SMA20/SMA50 long/flat simulation; no point-in-time guarantees, corporate-action treatment, robust slippage, walk-forward or out-of-sample evidence. |
 | CI | Partial | Main CI is green on `cd23c23` (run #173, https://github.com/Kraken-Learns/Alphamind/actions/runs/51591390693); all five jobs passed after PR #14 merged. Flutter lockfile enforcement and OSV scanning were added by PR #11 (exact-head run #156, https://github.com/Kraken-Learns/Alphamind/actions/runs/51586040870), merged as `1f19091`. Python dependency audit, Gitleaks, API health and web homepage/API-proxy smoke tests remain in CI. Owner-side branch protection remains open. |
-| Production persistence | Partial | Railway Postgres with persistent volume is documented; versioned migrations and restore drills absent. |
+| Production persistence | Partial | Railway Postgres with persistent volume is documented. Alembic tooling and ORM metadata integration are scaffolded (this task); no baseline revision, schema inspection, migration execution or restore drill has occurred. |
 | Subscription SaaS | Not implemented | No server-side entitlements, billing lifecycle or webhook verification. |
 | Portfolio analytics/risk | Not implemented | No portfolio-level exposure, concentration, liquidity or drawdown service. |
 | Operations/security/compliance | Not ready | No full observability/SLO, incident process, security review or public-launch approval. |
@@ -44,7 +44,7 @@ Acceptance: every required CI job passes on the exact release commit; reproducib
 ### P1 — Account security and abuse controls
 - [ ] Email verification with expiring, single-use, hashed verification tokens.
 - [ ] Password reset with single-use, short-lived tokens; never disclose whether an email is registered.
-- [~] Login attempts are atomically rate-limited per normalized account identifier in shared PostgreSQL/SQLite persistence. Registration requests now have a shared fixed-window limit keyed by the ASGI peer address (PR #18); forwarded headers are not trusted, so trusted-proxy-aware client-IP attribution remains open.
+- [~] Login attempts are atomically rate-limited per normalized account identifier in shared PostgreSQL/SQLite persistence. Registration requests now have a shared fixed-window limit keyed by the ASGI peer address (PR #18, merged); forwarded headers are not trusted, so trusted-proxy-aware client-IP attribution remains open.
 - [~] Access JWTs now require explicit type, issuer, audience, issued-at, expiry and session ID claims; persistent server-side sessions support immediate logout/revocation. PR #12 adds authenticated session listing/revocation API endpoints with account isolation tests; refresh-token rotation and client session-management UI remain open.
 - [ ] Security audit events for authentication, account changes and sensitive data access; redact credentials and tokens.
 - [ ] Account export/deletion and retention policy, including research history.
@@ -61,8 +61,8 @@ Acceptance: automated tests cover token expiry/replay, verification/reset lifecy
 Acceptance: quota enforcement remains correct across concurrent requests, restarts and multiple API replicas; cost/usage reports reconcile with provider data.
 
 ### P3 — Database lifecycle and recovery
-- [ ] Introduce Alembic (or an equivalent versioned migration system) for the live SQLAlchemy schema.
-- [ ] Reconcile the existing ORM account schema with the future SQL schema; do not run the draft SQL blindly against production.
+- [~] Add Alembic tooling and SQLAlchemy metadata integration (this task); initial baseline revision and production adoption remain blocked on schema inspection/reconciliation and an owner-approved recovery plan.
+- [ ] Reconcile the deployed database schema with the ORM account schema; do not run generated SQL blindly against production.
 - [ ] Add automated encrypted backups, retention and access controls.
 - [ ] Document and rehearse point-in-time restore into an isolated environment.
 - [ ] Add migration rollback/forward-repair procedures and schema compatibility checks.
