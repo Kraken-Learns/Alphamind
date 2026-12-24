@@ -10,8 +10,8 @@ from backend.app.engineering_swarm import run_engineering_review
 from backend.app.config import settings
 from backend.app.usage_budget import reserve_ai_call, AIBudgetExceeded
 
-app = FastAPI(title="AlphaMind API", version="0.3.0", description="Research-only market intelligence API. Demo signals are synthetic; live analysis requires a configured licensed data provider.")
-app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()], allow_origin_regex=r"^https?://(localhost|127.0.0.1)(:\d+)?$", allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
+app = FastAPI(title="AlphaMind API", version="0.3.0", description="Research-only US equities intelligence API. Demo signals are synthetic; live analysis requires a configured licensed data provider.")
+app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()], allow_origin_regex=r"^https?://(localhost|127.0.0.1)(:\\d+)?$", allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
 
 @app.get("/health")
 def health():
@@ -22,7 +22,7 @@ def signals():
     return {"mode": "demo", "signals": demo_signals()}
 
 @app.get("/api/v1/market/{ticker}/analysis")
-async def market_analysis(ticker: str, market: str = Query(pattern="^(US|UK)$"), horizon: str = Query(default="swing", pattern="^(intraday|swing)$")):
+async def market_analysis(ticker: str, market: str = Query(default="US", pattern="^US$"), horizon: str = Query(default="swing", pattern="^(intraday|swing)$")):
     if not ticker or len(ticker) > 15:
         raise HTTPException(status_code=422, detail="Ticker must contain 1–15 characters.")
     try:
@@ -34,7 +34,7 @@ async def market_analysis(ticker: str, market: str = Query(pattern="^(US|UK)$"),
         raise HTTPException(status_code=502, detail=f"Market data request failed: {type(exc).__name__}")
 
 @app.get("/api/v1/market/{ticker}/backtest")
-async def market_backtest(ticker: str, market: str = Query(pattern="^(US|UK)$"), horizon: str = Query(default="swing", pattern="^(intraday|swing)$"), cost_bps: float = Query(default=5.0, ge=0, le=100)):
+async def market_backtest(ticker: str, market: str = Query(default="US", pattern="^US$"), horizon: str = Query(default="swing", pattern="^(intraday|swing)$"), cost_bps: float = Query(default=5.0, ge=0, le=100)):
     try:
         data = await fetch_bars(ticker, market, horizon)
         result = run_sma_backtest(data["bars"], cost_bps)
