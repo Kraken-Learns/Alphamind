@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Generator
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from pwdlib import PasswordHash
@@ -59,7 +59,7 @@ class ResearchRun(Base):
 
 
 class AuthLoginAttempt(Base):
-    """Shared fixed-window login counter; keys are HMACs, never raw email addresses."""
+    """Shared authentication rate-limit counter; keys are HMACs, never raw identifiers."""
     __tablename__ = "auth_login_attempts"
     __table_args__ = (UniqueConstraint("bucket_key", "window_start", name="uq_auth_login_window"),)
 
@@ -234,8 +234,24 @@ def current_user(
 
 
 @router.post("/auth/register", response_model=TokenResponse, status_code=201)
-def register(payload: RegisterRequest, db: Session = Depends(get_db)):
+def register(
+    payload: RegisterRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
     _require_auth_config()
+    # Only trust the ASGI peer address. Forwarded headers are intentionally
+    # ignored until the deployment's trusted-proxy configuration is explicit.
+    if request.client is None or not request.client.host:
+        raise HTTPException(status_code=503, detail="Registration rate limiting is unavailable.")
+    _consume_fixed_window_attempt(
+        db,
+        namespace="register-ip",
+        identifier=request.client.host,
+        max_attempts=settings.auth_register_max_attempts,
+        window_seconds=settings.auth_register_window_seconds,
+        detail="Too many registration attempts. Try again after the rate limit window resets.",
+    )
     email = _normalise_email(payload.email)
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
@@ -250,50 +266,78 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     return _issue_token(user, db)
 
 
-def _login_bucket_key(email: str) -> str:
+def _rate_limit_bucket_key(namespace: str, identifier: str) -> str:
+    """Return a keyed digest so raw account identifiers and IPs are never stored."""
     secret = _require_auth_config()
-    return hmac.new(secret.encode("utf-8"), email.encode("utf-8"), hashlib.sha256).hexdigest()
+    value = f"{namespace}:{identifier}"
+    return hmac.new(secret.encode("utf-8"), value.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def _consume_login_attempt(db: Session, email: str) -> None:
-    """Atomically record a failed login in the shared database.
-
-    This per-account limiter is shared across API replicas. IP-based throttling
-    remains a separate control because proxy client-IP trust must be configured
-    explicitly before forwarded headers can be used safely.
-    """
-    window_seconds = max(1, settings.auth_login_window_seconds)
+def _consume_fixed_window_attempt(
+    db: Session,
+    *,
+    namespace: str,
+    identifier: str,
+    max_attempts: int,
+    window_seconds: int,
+    detail: str,
+) -> None:
+    """Atomically consume a shared fixed-window budget across API replicas."""
+    window_seconds = max(1, window_seconds)
     now = datetime.now(timezone.utc).timestamp()
-    window_start = int(now // window_seconds)
-    window_end = (window_start + 1) * window_seconds
-    bucket_key = _login_bucket_key(email)
+    # Store epoch-aligned seconds, not a window ordinal: login and registration
+    # use different window lengths but share this table.
+    window_start = int(now // window_seconds) * window_seconds
+    window_end = window_start + window_seconds
+    bucket_key = _rate_limit_bucket_key(namespace, identifier)
     table = AuthLoginAttempt.__table__
     values = {"bucket_key": bucket_key, "window_start": window_start, "attempts": 1}
     dialect = db.get_bind().dialect.name
-    db.execute(delete(AuthLoginAttempt).where(AuthLoginAttempt.window_start < window_start - 1))
+    retention_seconds = 2 * max(
+        1,
+        settings.auth_login_window_seconds,
+        settings.auth_register_window_seconds,
+    )
+    db.execute(
+        delete(AuthLoginAttempt).where(
+            AuthLoginAttempt.window_start < int(now) - retention_seconds
+        )
+    )
     if dialect == "postgresql":
         statement = pg_insert(table).values(**values)
     elif dialect == "sqlite":
         statement = sqlite_insert(table).values(**values)
     else:
-        raise HTTPException(status_code=503, detail="Login rate limiting is unavailable for this database.")
+        raise HTTPException(status_code=503, detail="Request rate limiting is unavailable for this database.")
     statement = statement.on_conflict_do_update(
         index_elements=[table.c.bucket_key, table.c.window_start],
         set_={"attempts": table.c.attempts + 1},
     ).returning(table.c.attempts)
     attempts = db.execute(statement).scalar_one()
     db.commit()
-    if attempts > settings.auth_login_max_attempts:
+    if attempts > max_attempts:
         retry_after = max(1, int(window_end - now))
         raise HTTPException(
             status_code=429,
-            detail="Too many login attempts. Try again after the rate limit window resets.",
+            detail=detail,
             headers={"Retry-After": str(retry_after)},
         )
 
 
+def _consume_login_attempt(db: Session, email: str) -> None:
+    """Atomically record a failed login per normalized account identifier."""
+    _consume_fixed_window_attempt(
+        db,
+        namespace="login",
+        identifier=email,
+        max_attempts=settings.auth_login_max_attempts,
+        window_seconds=settings.auth_login_window_seconds,
+        detail="Too many login attempts. Try again after the rate limit window resets.",
+    )
+
+
 def _clear_login_attempts(db: Session, email: str) -> None:
-    db.execute(delete(AuthLoginAttempt).where(AuthLoginAttempt.bucket_key == _login_bucket_key(email)))
+    db.execute(delete(AuthLoginAttempt).where(AuthLoginAttempt.bucket_key == _rate_limit_bucket_key("login", email)))
     db.commit()
 
 

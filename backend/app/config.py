@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     jwt_access_token_expire_minutes: int = 60
     auth_login_max_attempts: int = 5
     auth_login_window_seconds: int = 900
+    auth_register_max_attempts: int = 5
+    auth_register_window_seconds: int = 3600
     cors_origins: str = "http://localhost:5000,http://localhost:8000,http://localhost:3000"
     market_data_cache_ttl_intraday: int = 60
     market_data_cache_ttl_swing: int = 900
