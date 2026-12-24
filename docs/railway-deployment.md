@@ -1,12 +1,15 @@
 # Railway deployment runbook
 
-This repository is configured to build the API from `backend/Dockerfile`. The `railway.json` file sets the start command, `/health` health check and restart policy. Deploy the API service from the GitHub repository; add managed PostgreSQL and Redis services to the same Railway project.
+This repository supports two Railway services from the same GitHub repository: the FastAPI backend and a Flutter web frontend. Both use the repository root as the build context.
 
 ## Service layout
 
-- `api`: this repository, root directory `/`, Dockerfile `backend/Dockerfile`, public domain enabled.
+- `api`: root directory `/`, Dockerfile path `backend/Dockerfile`, public domain enabled.
+- `web`: root directory `/`, Dockerfile path `apps/web/Dockerfile`, public domain enabled.
 - `Postgres`: Railway-managed PostgreSQL service.
-- `Redis`: optional for the current API; provision when enabling caching and queued jobs.
+- `Redis`: optional for the current API; provision when Redis-backed features are enabled.
+
+The web container builds the Flutter app and serves it with Nginx. Nginx forwards same-origin `/api/*` requests over Railway private networking to the API service. This avoids browser CORS configuration for the web client.
 
 ## API variables
 
@@ -15,11 +18,21 @@ Set these in the API service's Variables tab. Use Railway reference variables fo
 - `OPENAI_API_KEY`: secret; required only for OpenAI agent workflows.
 - `OPENAI_MODEL`: optional; defaults to `gpt-4.1-mini`.
 - `TWELVEDATA_API_KEY`: secret; required for live market analysis.
+- `PORT`: set to `8000` so the web service can reach the API at the stable private port.
 - `DATABASE_URL`: reference the Postgres service's `DATABASE_URL`. Confirm the driver scheme is compatible with psycopg before enabling database-backed features; the current MVP does not yet initialise application database connections at startup.
 - `REDIS_URL`: reference the Redis service's connection URL when Redis-backed features are enabled.
-- `CORS_ORIGINS`: add the exact deployed web-app origin(s) when the web client is hosted separately. Do not use wildcard origins with credentialed requests.
+- `CORS_ORIGINS`: not required for the same-origin web proxy; add exact origins only if another browser client calls the API directly.
 
-Railway injects `PORT`; the container now binds to it. `/health` must remain a fast liveness endpoint and must not depend on external providers.
+The API container binds to Railway's injected `PORT` (8000 is configured above). `/health` must remain a fast liveness endpoint and must not depend on external providers.
+
+## Web service variables
+
+Set these on the `web` service:
+
+- `API_UPSTREAM=api.railway.internal:8000` — assumes the API Railway service is named `api` and has `PORT=8000`.
+- Railway injects `PORT` for the web service; Nginx is configured to listen on that value.
+
+In Railway, create a second service from the same GitHub repository. Set its root directory to `/` and Dockerfile path to `apps/web/Dockerfile`. Generate a public domain for this service. The frontend uses a same-origin reverse proxy for `/api`, so do not set a browser API URL or expose provider keys to the frontend.
 
 ## Database initialisation
 
@@ -27,12 +40,12 @@ The SQL schema at `infrastructure/db/001_init.sql` is the current baseline. Appl
 
 ## Deploy sequence
 
-1. Create a Railway project and deploy this GitHub repository as the `api` service.
-2. Add PostgreSQL. Add Redis only when the Redis-backed features are enabled.
-3. Set the variables above; keep API keys in Railway Variables, never in Git commits or chat.
-4. Generate a public domain for the API and verify `https://<domain>/health` returns healthy.
-5. Verify `/docs` only in a non-production environment; disable public API docs before a public production launch.
-6. Configure the Flutter web build with `API_BASE_URL` set to the API domain and host the generated `build/web` output on a static host/CDN. Android and iOS builds must use the same HTTPS API base URL.
+1. Create a Railway project and deploy this GitHub repository as the `api` service (root `/`, Dockerfile `backend/Dockerfile`).
+2. Set API variables, including `PORT=8000`, and generate an API domain. Verify `https://<api-domain>/health` returns healthy.
+3. Add PostgreSQL. Add Redis only when the Redis-backed features are enabled.
+4. Add a second service from the same repository as `web` (root `/`, Dockerfile `apps/web/Dockerfile`).
+5. Set `API_UPSTREAM=api.railway.internal:8000` on the web service and generate its public domain.
+6. Open the web domain and verify the dashboard loads. Check that `/api/v1/signals` is served through the web domain and that live analysis works after the Twelve Data key is configured.
 
 ## Scheduled agents
 
@@ -40,10 +53,12 @@ Do not create a cron deployment until an idempotent job entry point, persistent 
 
 ## Release gates
 
-- Backend and Flutter CI green.
+- Backend and Flutter CI green; build both Docker images before calling the deployment verified.
 - Twelve Data key validated against permitted US and UK symbols and the selected account's entitlements.
 - No demo fixtures presented as live data.
-- API keys are secret variables and absent from build logs.
+- API keys are secret variables and absent from build logs or frontend assets.
 - Database schema applied and backup policy reviewed.
 - Data licensing/redistribution rights confirmed before exposing market data to end users.
 - Human approval required for code merges, deployments, and model promotions.
+
+This is an MVP deployment path, not a production-readiness certification. Authentication, subscription billing, operational monitoring, migration automation, and a complete security review are still outstanding.
