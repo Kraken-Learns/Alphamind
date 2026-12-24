@@ -610,6 +610,70 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
               }
             }, child: const Text('Sign out')),
           ]),
+          const Divider(height: 24),
+          const Text('AI MARKET RESEARCH',
+            style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: _muted)),
+          const SizedBox(height: 8),
+          const Text('Ask the research agents',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          TextField(controller: _researchTicker,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(labelText: 'US ticker', hintText: 'AAPL',
+              border: OutlineInputBorder(), isDense: true)),
+          const SizedBox(height: 8),
+          TextField(controller: _researchQuestion, maxLength: 1000, minLines: 2, maxLines: 4,
+            decoration: const InputDecoration(labelText: 'Research question',
+              border: OutlineInputBorder(), alignLabelWithHint: true)),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'intraday', label: Text('Intraday')),
+              ButtonSegment(value: 'swing', label: Text('Swing')),
+            ],
+            selected: {_researchHorizon},
+            onSelectionChanged: _researchBusy ? null : (v) => setState(() => _researchHorizon = v.first),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            const Text('Depth', style: TextStyle(color: _muted, fontSize: 12)),
+            const SizedBox(width: 10),
+            Expanded(child: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'lean', label: Text('Lean')),
+                ButtonSegment(value: 'deep', label: Text('Deep')),
+              ],
+              selected: {_researchDepth},
+              onSelectionChanged: _researchBusy ? null : (v) => setState(() => _researchDepth = v.first),
+            )),
+          ]),
+          const SizedBox(height: 8),
+          SizedBox(width: double.infinity, child: FilledButton.icon(
+            onPressed: _researchBusy ? null : _runResearch,
+            icon: _researchBusy
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.auto_awesome),
+            label: Text(_researchBusy ? 'Researching…' : 'Run AI research'),
+          )),
+          if (_latestResearch != null) ...[
+            const SizedBox(height: 12),
+            Container(width: double.infinity, padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: const Color(0xFF0D1822),
+                borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white10)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${_latestResearch!['ticker']} · ${_latestResearch!['horizon']} · ${_latestResearch!['status']}',
+                  style: const TextStyle(fontWeight: FontWeight.bold, color: _mint)),
+                const SizedBox(height: 8),
+                SelectableText(_latestResearch!['analysis']?.toString() ?? '',
+                  style: const TextStyle(fontSize: 12, height: 1.45)),
+                const SizedBox(height: 8),
+                Text(_latestResearch!['disclaimer']?.toString() ??
+                    'AI-generated research, not investment advice.',
+                  style: const TextStyle(fontSize: 10, color: Color(0xFFFFC66D))),
+              ]),
+            ),
+          ],
+          const SizedBox(height: 16),
           Row(children: [
             Expanded(child: TextField(controller: _ticker,
               textCapitalization: TextCapitalization.characters,
