@@ -1,6 +1,6 @@
 # AlphaMind
 
-AI-assisted market intelligence for US and UK equities: intraday and 1–10 day swing research, bullish/bearish/neutral outcomes. Research only; no broker execution.
+AI-assisted market intelligence for US equities: intraday and 1–10 day swing research, bullish/bearish/neutral outcomes. Research only; no broker execution.
 
 ## Lean MVP architecture
 
@@ -40,7 +40,7 @@ The in-process daily AI cap is a safety rail, not a monetary guarantee or per-us
 
 ## Data and research limitations
 
-Only OHLCV technical evidence is currently connected. News, social sentiment, company fundamentals and macro agents must abstain until real feeds are integrated. Never fabricate evidence. Twelve Data plans have entitlements and redistribution restrictions; confirm commercial display/redistribution rights and obtain the appropriate business plan before serving paying customers. This licensing cost may be outside the £100 infrastructure/AI target.
+Only US OHLCV technical evidence is currently connected. UK markets are out of scope. News, social sentiment, company fundamentals and macro agents must abstain until real feeds are integrated. Never fabricate evidence. Twelve Data plans have entitlements and redistribution restrictions; confirm commercial display/redistribution rights and obtain the appropriate business plan before serving paying customers. This licensing cost may be outside the £100 infrastructure/AI target.
 
 The score is a transparent heuristic, not a trained model or probability of profit/direction. Backtests are simplified historical simulations and do not establish a trading edge.
 
