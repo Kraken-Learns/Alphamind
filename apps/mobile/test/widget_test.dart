@@ -5,5 +5,7 @@ void main() {
   testWidgets('dashboard renders its market intelligence heading', (tester) async {
     await tester.pumpWidget(const AlphaMindApp());
     expect(find.text('Your market, understood.'), findsOneWidget);
+    expect(find.text('HISTORICAL STRATEGY TEST'), findsOneWidget);
+    expect(find.text('LIVE US STOCK SCANNER'), findsOneWidget);
   });
 }
