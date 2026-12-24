@@ -2,7 +2,7 @@ name: Alphamind engineering loop
 
 on:
   schedule:
-    - cron: "3,11,19,27,35,43,51,59 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 # Only one loop may run at a time. GitHub keeps at most one pending run
@@ -14,6 +14,28 @@ concurrency:
 permissions: {}
 
 jobs:
+  # A minimal, credential-free heartbeat makes the schedule event itself
+  # observable even when the engineering agent is gated by an open PR or
+  # a missing API secret. It also records scheduler delivery in the run log.
+  schedule-heartbeat:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Record scheduled trigger delivery
+        shell: bash
+        run: |
+          {
+            echo "## Engineering-loop schedule heartbeat"
+            echo
+            echo "- Event: \`$GITHUB_EVENT_NAME\`"
+            echo "- Scheduled for: \`$GITHUB_EVENT_SCHEDULE\`"
+            echo "- Run ID: \`$GITHUB_RUN_ID\`"
+            echo "- Commit: \`$GITHUB_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Schedule event received: schedule=$GITHUB_EVENT_SCHEDULE run=$GITHUB_RUN_ID"
+
   agent:
     runs-on: ubuntu-latest
     timeout-minutes: 18
