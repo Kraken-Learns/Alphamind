@@ -4,6 +4,7 @@ import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'config.dart';
 
 const _bg = Color(0xFF0A1119);
@@ -316,6 +317,8 @@ class _AccountWatchlistPanel extends StatefulWidget {
 }
 
 class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
+  static const _secureStorage = FlutterSecureStorage();
+  static const _sessionKey = 'alphamind_access_token';
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _ticker = TextEditingController();
@@ -325,6 +328,38 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
   bool _registerMode = false;
   bool _busy = false;
   List<String> _watchlist = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      final savedToken = await _secureStorage.read(key: _sessionKey);
+      if (savedToken == null || savedToken.isEmpty || !mounted) return;
+      setState(() { _token = savedToken; _busy = true; });
+      final response = await http.get(
+        Uri.parse('${AppConfig.apiBaseUrl}/api/v1/auth/me'),
+        headers: {'Authorization': 'Bearer $savedToken'},
+      ).timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) {
+        await _secureStorage.delete(key: _sessionKey);
+        if (mounted) setState(() { _token = null; _accountEmail = null; });
+        return;
+      }
+      final user = jsonDecode(response.body) as Map<String, dynamic>;
+      if (!mounted) return;
+      setState(() => _accountEmail = user['email']?.toString());
+      await _loadWatchlist();
+    } catch (_) {
+      // Keep the saved session for transient network failures; the next app
+      // launch can retry validation without forcing the user to sign in again.
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Map<String, String> get _headers => {
     'Authorization': 'Bearer $_token',
@@ -344,9 +379,11 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception(body['detail'] ?? 'Authentication failed');
       }
+      final accessToken = body['access_token'] as String;
+      await _secureStorage.write(key: _sessionKey, value: accessToken);
       if (!mounted) return;
       setState(() {
-        _token = body['access_token'] as String;
+        _token = accessToken;
         final userData = body['user'];
         _accountEmail = userData is Map ? userData['email']?.toString() : null;
       });
@@ -366,6 +403,7 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
         headers: _headers,
       );
       if (response.statusCode == 401) {
+        await _secureStorage.delete(key: _sessionKey);
         if (mounted) setState(() { _token = null; _accountEmail = null; _watchlist = []; });
         return;
       }
@@ -455,9 +493,12 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
           Row(children: [
             Expanded(child: Text(_accountEmail ?? 'Signed in',
               style: const TextStyle(fontWeight: FontWeight.bold))),
-            TextButton(onPressed: () => setState(() {
-              _token = null; _accountEmail = null; _watchlist = [];
-            }), child: const Text('Sign out')),
+            TextButton(onPressed: () async {
+              await _secureStorage.delete(key: _sessionKey);
+              if (mounted) setState(() {
+                _token = null; _accountEmail = null; _watchlist = []; _error = null;
+              });
+            }, child: const Text('Sign out')),
           ]),
           Row(children: [
             Expanded(child: TextField(controller: _ticker,
