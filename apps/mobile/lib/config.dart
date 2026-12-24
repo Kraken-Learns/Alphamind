@@ -5,7 +5,7 @@ class AppConfig {
   // Native builds can override this with --dart-define=API_BASE_URL=https://...
   static const _configuredApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:8000',
+    defaultValue: 'https://alphamind-production-4c3731a3.up.railway.app',
   );
 
   static String get apiBaseUrl => kIsWeb ? '' : _configuredApiBaseUrl;
