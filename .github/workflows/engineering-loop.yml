@@ -114,12 +114,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p .engineering-loop-output
-          cp engineering-loop-result.md .engineering-loop-output/engineering-loop-summary.md 2>/dev/null || true
+          cp engineering-loop-result.md /tmp/engineering-loop-summary.md 2>/dev/null || true
           rm -f engineering-loop-result.md .engineering-loop-context.md
           git add -N .
-          git diff --binary HEAD > .engineering-loop-output/engineering-loop.patch
-          test -f .engineering-loop-output/engineering-loop-summary.md || printf '%s\\n' "No summary was emitted." > .engineering-loop-output/engineering-loop-summary.md
+          git diff --binary HEAD > /tmp/engineering-loop.patch
+          test -f /tmp/engineering-loop-summary.md || printf '%s\n' "No summary was emitted." > /tmp/engineering-loop-summary.md
+          mkdir -p .engineering-loop-output
+          cp /tmp/engineering-loop.patch .engineering-loop-output/engineering-loop.patch
+          cp /tmp/engineering-loop-summary.md .engineering-loop-output/engineering-loop-summary.md
 
       - name: Upload proposed patch and run summary
         if: steps.secret-check.outputs.configured == 'true' && steps.run-gate.outputs.should_run == 'true' && steps.codex.outcome == 'success'
