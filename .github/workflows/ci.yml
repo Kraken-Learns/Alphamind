@@ -33,6 +33,9 @@ jobs:
         run: flutter create . --platforms=android,ios
       - working-directory: apps/mobile
         run: flutter pub get
+      - name: Temporary lockfile resolution capture
+        working-directory: apps/mobile
+        run: cat pubspec.lock
       - working-directory: apps/mobile
         run: flutter analyze
       - working-directory: apps/mobile
