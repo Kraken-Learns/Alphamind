@@ -4,6 +4,7 @@ from backend.app.demo import demo_signals
 from backend.app.schemas import ResearchRequest, ResearchResponse, EngineeringReviewRequest, EngineeringReviewResponse
 from backend.app.market_swarm import run_market_research
 from backend.app.market_data import fetch_bars, MarketDataUnavailable
+from backend.app.fundamentals import fetch_fundamentals, FundamentalsUnavailable
 from backend.app.indicators import analyse_bars
 from backend.app.backtest import run_sma_backtest
 from backend.app.engineering_swarm import run_engineering_review
@@ -72,6 +73,18 @@ async def market_scan(
         "results": ranked,
         "failures": failures,
     }
+
+
+@app.get("/api/v1/market/{ticker}/fundamentals")
+async def market_fundamentals(ticker: str, market: str = Query(default="US", pattern="^US$")):
+    try:
+        return await fetch_fundamentals(ticker)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except FundamentalsUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Fundamentals request failed: {type(exc).__name__}")
 
 @app.get("/api/v1/market/{ticker}/analysis")
 async def market_analysis(ticker: str, market: str = Query(default="US", pattern="^US$"), horizon: str = Query(default="swing", pattern="^(intraday|swing)$")):
