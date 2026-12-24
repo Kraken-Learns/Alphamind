@@ -83,7 +83,7 @@ class _DashboardPageState extends State<DashboardPage> {
     ),
     body: RefreshIndicator(
       onRefresh: () async { await loadSignals(); },
-      child: ListView(padding: const EdgeInsets.all(16), children: [
+      child: ListView(key: const Key('dashboard-scroll'), padding: const EdgeInsets.all(16), children: [
         const Text('MARKET INTELLIGENCE', style: TextStyle(letterSpacing: 2, color: _muted, fontSize: 11)),
         const SizedBox(height: 8),
         const Text('Your market, understood.', style: TextStyle(fontSize: 27, fontWeight: FontWeight.bold)),
