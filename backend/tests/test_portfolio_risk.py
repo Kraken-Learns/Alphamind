@@ -58,3 +58,35 @@ def test_risk_snapshot_warns_on_sector_concentration():
         position("C", 20, sector="Healthcare"),
     ])
     assert any(warning["code"] == "SECTOR_CONCENTRATION" for warning in result["warnings"])
+
+
+def test_portfolio_risk_snapshot_endpoint_is_available_and_stateless():
+    from fastapi.testclient import TestClient
+    from backend.app.main import app
+
+    client = TestClient(app)
+    response = client.post("/api/v1/portfolio/risk-snapshot", json={
+        "positions": [
+            {"ticker": "AAPL", "market_value": 700, "currency": "USD", "sector": "Technology"},
+            {"ticker": "VOD", "market_value": 300, "currency": "GBP", "sector": "Telecommunications"},
+        ]
+    })
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "calculated"
+    assert body["concentration"]["largest_position_weight_pct"] == 70.0
+    assert "not persisted" in body["limitations"][-1]
+
+
+def test_portfolio_risk_snapshot_endpoint_rejects_duplicate_positions():
+    from fastapi.testclient import TestClient
+    from backend.app.main import app
+
+    client = TestClient(app)
+    response = client.post("/api/v1/portfolio/risk-snapshot", json={
+        "positions": [
+            {"ticker": "AAPL", "market_value": 70},
+            {"ticker": "aapl", "market_value": 30},
+        ]
+    })
+    assert response.status_code == 422
