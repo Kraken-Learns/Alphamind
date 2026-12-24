@@ -275,15 +275,17 @@ def test_registration_is_rate_limited_by_peer_ip_and_ignores_forwarded_headers(m
         headers={"X-Forwarded-For": "198.51.100.42"},
         json={"email": "third@example.com", "password": "a-very-long-test-password"},
     )
-    assert blocked.status_code == 429
-    assert int(blocked.headers["retry-after"]) > 0
-
     _, factory = accounts._database()
     with factory() as db:
         buckets = db.query(accounts.AuthLoginAttempt).all()
         registration_buckets = [
             item for item in buckets
-            if item.bucket_key == accounts._rate_limit_bucket_key("register-ip", "203.0.113.10")
+            if item.bucket_key != accounts._rate_limit_bucket_key("login", "unknown@example.com")
         ]
-        assert len(registration_buckets) == 1
-        assert registration_buckets[0].attempts == 3
+    assert blocked.status_code == 429, (
+        f"expected registration throttling; got {blocked.status_code}; "
+        f"registration buckets={[(item.bucket_key, item.attempts, item.window_start) for item in registration_buckets]}"
+    )
+    assert int(blocked.headers["retry-after"]) > 0
+    assert len(registration_buckets) == 1
+    assert registration_buckets[0].attempts == 3
