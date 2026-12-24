@@ -207,7 +207,7 @@ def current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> User:
-    secret = _require_auth_config()
+    _require_auth_config()
     if credentials is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Bearer token required.")
     try:
@@ -376,7 +376,7 @@ def optional_current_user(
 ) -> User | None:
     if credentials is None:
         return None
-    secret = _require_auth_config()
+    _require_auth_config()
     if db is None:
         raise HTTPException(status_code=503, detail="Authenticated research history requires DATABASE_URL.")
     try:
@@ -386,7 +386,7 @@ def optional_current_user(
         user_id = int(payload["sub"])
         session = db.get(AuthSession, payload["jti"])
         now = datetime.now(timezone.utc)
-        if session is None or session.user_id != user_id or session.revoked_at is not None or session.expires_at <= now:
+        if not _session_is_active(session, user_id, now):
             raise jwt.InvalidTokenError("Inactive session")
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired access token.")
