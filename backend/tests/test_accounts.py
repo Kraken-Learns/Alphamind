@@ -252,9 +252,10 @@ def test_registration_is_rate_limited_by_peer_ip_and_ignores_forwarded_headers(m
     accounts._engine = None
     accounts._SessionLocal = None
     accounts.initialize_database()
+    registration_client = TestClient(app, client=("203.0.113.10", 12345))
 
     for email in ("first@example.com", "second@example.com"):
-        response = client.post("/api/v1/auth/register", json={
+        response = registration_client.post("/api/v1/auth/register", json={
             "email": email,
             "password": "a-very-long-test-password",
         })
@@ -269,7 +270,7 @@ def test_registration_is_rate_limited_by_peer_ip_and_ignores_forwarded_headers(m
 
     # A caller cannot evade the registration budget by supplying an untrusted
     # X-Forwarded-For value; only the ASGI peer address is used.
-    blocked = client.post(
+    blocked = registration_client.post(
         "/api/v1/auth/register",
         headers={"X-Forwarded-For": "198.51.100.42"},
         json={"email": "third@example.com", "password": "a-very-long-test-password"},
@@ -282,7 +283,7 @@ def test_registration_is_rate_limited_by_peer_ip_and_ignores_forwarded_headers(m
         buckets = db.query(accounts.AuthLoginAttempt).all()
         registration_buckets = [
             item for item in buckets
-            if item.bucket_key == accounts._rate_limit_bucket_key("register-ip", "testclient")
+            if item.bucket_key == accounts._rate_limit_bucket_key("register-ip", "203.0.113.10")
         ]
         assert len(registration_buckets) == 1
         assert registration_buckets[0].attempts == 3
