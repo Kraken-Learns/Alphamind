@@ -194,6 +194,15 @@ def _decode_access_token(raw_token: str) -> dict:
     )
 
 
+def _session_is_active(session: AuthSession | None, user_id: int, now: datetime) -> bool:
+    if session is None or session.user_id != user_id or session.revoked_at is not None:
+        return False
+    expires_at = session.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at > now
+
+
 def current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
@@ -208,7 +217,7 @@ def current_user(
         user_id = int(payload["sub"])
         session = db.get(AuthSession, payload["jti"])
         now = datetime.now(timezone.utc)
-        if session is None or session.user_id != user_id or session.revoked_at is not None or session.expires_at <= now:
+        if not _session_is_active(session, user_id, now):
             raise jwt.InvalidTokenError("Inactive session")
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired access token.")
@@ -291,7 +300,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
         _consume_login_attempt(db, email)
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
     _clear_login_attempts(db, email)
-    return _issue_token(user)
+    return _issue_token(user, db)
 
 
 @router.get("/auth/me", response_model=UserResponse)
