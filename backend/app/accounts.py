@@ -193,7 +193,9 @@ def _normalise_email(email: str) -> str:
 
 
 def _email_delivery_configured() -> bool:
-    return bool(settings.smtp_host and settings.smtp_from_email)
+    # If SMTP authentication is requested, require both halves of the credential.
+    credentials_valid = not settings.smtp_username or bool(settings.smtp_password)
+    return bool(settings.smtp_host and settings.smtp_from_email and credentials_valid)
 
 
 def _send_verification_email(email: str, raw_token: str) -> None:
