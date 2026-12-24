@@ -59,7 +59,7 @@ class ResearchRun(Base):
 
 
 class AuthLoginAttempt(Base):
-    """Shared fixed-window login counter; keys are HMACs, never raw email addresses."""
+    """Shared authentication rate-limit counter; keys are HMACs, never raw identifiers."""
     __tablename__ = "auth_login_attempts"
     __table_args__ = (UniqueConstraint("bucket_key", "window_start", name="uq_auth_login_window"),)
 
