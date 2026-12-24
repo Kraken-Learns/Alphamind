@@ -156,7 +156,7 @@ Acceptance: release candidate passes accessibility, E2E, device, security and op
 7. **Do not label AlphaMind launch-ready until all applicable P0–P10 acceptance gates are evidenced and the owner has approved the release.**
 
 
-### P0 evidence refresh — 2026-12-24 22:48 UTC
+### P0 evidence refresh — 2026-12-24 22:42 UTC
 
 - PR #26 updated head `2adb4051daab6ac322f17607f6c940b0d95259e2` completed exact-head CI run #51672157464 successfully. All five jobs passed: `backend`, `flutter`, `docker`, `security`, and `flutter-security / osv-scan`. The Flutter job completed analysis, tests, web release build and Android debug APK build; Docker built and smoke-tested API and web images; security completed dependency audit and secret scan.
 - Run artifacts: OSV SARIF artifact #17803206795 expires 2026-12-29 21:43 UTC; Docker build records #17802742672 and #17803610803 expire 2027-03-24 21:43 UTC. These are CI evidence/build records, not a signed, reproducible release artifact set.
