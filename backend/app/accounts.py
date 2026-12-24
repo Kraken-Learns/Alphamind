@@ -5,6 +5,8 @@ Authentication is disabled when DATABASE_URL or JWT_SECRET_KEY is absent.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Generator
@@ -16,6 +18,8 @@ from pydantic import BaseModel, Field
 from pwdlib import PasswordHash
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, delete, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from backend.app.config import settings
 
@@ -50,6 +54,18 @@ class ResearchRun(Base):
     depth: Mapped[str] = mapped_column(String(8))
     analysis: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
+
+
+
+class AuthLoginAttempt(Base):
+    """Shared fixed-window login counter; keys are HMACs, never raw email addresses."""
+    __tablename__ = "auth_login_attempts"
+    __table_args__ = (UniqueConstraint("bucket_key", "window_start", name="uq_auth_login_window"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bucket_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    window_start: Mapped[int] = mapped_column(Integer, nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class WatchlistItem(Base):
@@ -183,10 +199,48 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     return _issue_token(user)
 
 
+def _consume_login_attempt(db: Session, email: str) -> None:
+    """Atomically reserve a login attempt in the shared database.
+
+    This per-account limiter is shared across API replicas. IP-based throttling
+    remains a separate control because proxy client-IP trust must be configured
+    explicitly before forwarded headers can be used safely.
+    """
+    secret = _require_auth_config()
+    window_seconds = max(1, settings.auth_login_window_seconds)
+    now = datetime.now(timezone.utc).timestamp()
+    window_start = int(now // window_seconds)
+    window_end = (window_start + 1) * window_seconds
+    bucket_key = hmac.new(secret.encode("utf-8"), email.encode("utf-8"), hashlib.sha256).hexdigest()
+    table = AuthLoginAttempt.__table__
+    values = {"bucket_key": bucket_key, "window_start": window_start, "attempts": 1}
+    dialect = db.get_bind().dialect.name
+    if dialect == "postgresql":
+        statement = pg_insert(table).values(**values)
+    elif dialect == "sqlite":
+        statement = sqlite_insert(table).values(**values)
+    else:
+        raise HTTPException(status_code=503, detail="Login rate limiting is unavailable for this database.")
+    statement = statement.on_conflict_do_update(
+        index_elements=[table.c.bucket_key, table.c.window_start],
+        set_={"attempts": table.c.attempts + 1},
+    ).returning(table.c.attempts)
+    attempts = db.execute(statement).scalar_one()
+    db.commit()
+    if attempts > settings.auth_login_max_attempts:
+        retry_after = max(1, int(window_end - now))
+        raise HTTPException(
+            status_code=429,
+            detail="Too many login attempts. Try again after the rate limit window resets.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
 @router.post("/auth/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     _require_auth_config()
     email = _normalise_email(payload.email)
+    _consume_login_attempt(db, email)
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not password_hash.verify(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
