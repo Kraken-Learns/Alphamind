@@ -112,3 +112,40 @@ def test_research_history_requires_auth(monkeypatch, tmp_path):
     accounts._SessionLocal = None
     accounts.initialize_database()
     assert client.get("/api/v1/research/history").status_code == 401
+
+
+
+def test_login_is_rate_limited_across_requests(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'login-rate-limit.db'}")
+    monkeypatch.setattr(settings, "jwt_secret_key", "test-only-secret-that-is-longer-than-thirty-two-characters")
+    monkeypatch.setattr(settings, "auth_login_max_attempts", 5)
+    monkeypatch.setattr(settings, "auth_login_window_seconds", 900)
+    accounts._engine = None
+    accounts._SessionLocal = None
+    accounts.initialize_database()
+
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "rate-limited@example.com",
+        "password": "a-very-long-test-password",
+    })
+    assert registered.status_code == 201
+
+    for _ in range(5):
+        response = client.post("/api/v1/auth/login", json={
+            "email": "rate-limited@example.com",
+            "password": "incorrect-password",
+        })
+        assert response.status_code == 401
+
+    blocked = client.post("/api/v1/auth/login", json={
+        "email": "rate-limited@example.com",
+        "password": "a-very-long-test-password",
+    })
+    assert blocked.status_code == 429
+    assert int(blocked.headers["retry-after"]) > 0
+
+    other = client.post("/api/v1/auth/login", json={
+        "email": "another-account@example.com",
+        "password": "incorrect-password",
+    })
+    assert other.status_code == 401
