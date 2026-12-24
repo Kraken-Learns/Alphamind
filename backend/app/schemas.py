@@ -6,7 +6,7 @@ Horizon = Literal["intraday", "swing"]
 AnalysisDepth = Literal["lean", "deep"]
 
 class ResearchRequest(BaseModel):
-    ticker: str = Field(min_length=1, max_length=15, pattern=r"^[A-Za-z0-9.\\-]+$")
+    ticker: str = Field(min_length=1, max_length=15, pattern=r"^[A-Za-z0-9.-]+$")
     market: Market
     horizon: Horizon
     question: str = Field(default="Summarise relevant market drivers", max_length=1000)
