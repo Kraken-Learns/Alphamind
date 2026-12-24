@@ -29,6 +29,7 @@ Run Flutter from apps/mobile: flutter pub get, then flutter run -d chrome --dart
 - GET /api/v1/market/universe — starter US ticker universe.
 - GET /api/v1/market/scan?tickers=AAPL,MSFT&horizon=swing — provider-backed scan, up to 10 tickers.
 - GET /api/v1/market/AAPL/analysis?market=US&horizon=swing — deterministic provider-backed analysis.
+- GET /api/v1/market/AAPL/fundamentals — cached Twelve Data company statistics, valuation, profitability, growth, balance-sheet and trading metrics.
 - GET /api/v1/market/AAPL/backtest?market=US&horizon=swing&cost_bps=5 — historical SMA20/SMA50 long/flat simulation.
 - POST /api/v1/auth/register and POST /api/v1/auth/login — email/password account creation and bearer-token login.
 - GET /api/v1/auth/me — current authenticated account.
@@ -48,7 +49,7 @@ The in-process daily AI cap is a safety rail, not a monetary guarantee or per-us
 
 ## Data and research limitations
 
-Only US OHLCV technical evidence is currently connected. UK markets are out of scope. News, social sentiment, company fundamentals and macro agents must abstain until real feeds are integrated. Never fabricate evidence. Twelve Data plans have entitlements and redistribution restrictions; confirm commercial display/redistribution rights and obtain the appropriate business plan before serving paying customers. This licensing cost may be outside the £100 infrastructure/AI target.
+US OHLCV technical evidence and Twelve Data company statistics are connected. Fundamentals are provider-supplied descriptive metrics, not a valuation conclusion. UK markets are out of scope. News, social sentiment and macro agents must abstain until licensed feeds are integrated. Never fabricate evidence. Twelve Data plans have entitlements and redistribution restrictions; confirm commercial display/redistribution rights and obtain the appropriate business plan before serving paying customers. This licensing cost may be outside the £100 infrastructure/AI target.
 
 The score is a transparent heuristic, not a trained model or probability of profit/direction. Backtests are simplified historical simulations and do not establish a trading edge.
 

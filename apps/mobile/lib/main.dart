@@ -92,6 +92,8 @@ class _DashboardPageState extends State<DashboardPage> {
         const SizedBox(height: 16),
         const _LiveScannerPanel(),
         const SizedBox(height: 16),
+        const _FundamentalsPanel(),
+        const SizedBox(height: 16),
         const _AccountWatchlistPanel(),
         const SizedBox(height: 16),
         const _MarketAnalysisPanel(),
@@ -311,6 +313,102 @@ class _ScanResultRow extends StatelessWidget {
     style: const TextStyle(color: Colors.white70, fontSize: 11));
 }
 
+
+class _FundamentalsPanel extends StatefulWidget {
+  const _FundamentalsPanel();
+  @override
+  State<_FundamentalsPanel> createState() => _FundamentalsPanelState();
+}
+
+class _FundamentalsPanelState extends State<_FundamentalsPanel> {
+  final _ticker = TextEditingController(text: 'AAPL');
+  bool _busy = false;
+  String? _error;
+  Map<String, dynamic>? _result;
+
+  Future<void> _load() async {
+    final symbol = _ticker.text.trim().toUpperCase();
+    if (!RegExp(r'^[A-Z][A-Z0-9.-]{0,14}$').hasMatch(symbol)) {
+      setState(() => _error = 'Enter a valid US ticker symbol.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; _result = null; });
+    try {
+      final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/v1/market/$symbol/fundamentals');
+      final response = await http.get(uri).timeout(const Duration(seconds: 20));
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode != 200) throw Exception(body['detail'] ?? 'Fundamentals unavailable');
+      if (mounted) setState(() => _result = body);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _money(dynamic value) {
+    if (value is! num) return '—';
+    if (value.abs() >= 1e12) return '${(value / 1e12).toStringAsFixed(2)}T';
+    if (value.abs() >= 1e9) return '${(value / 1e9).toStringAsFixed(2)}B';
+    if (value.abs() >= 1e6) return '${(value / 1e6).toStringAsFixed(1)}M';
+    return value.toStringAsFixed(2);
+  }
+  String _number(dynamic value) => value is num ? value.toStringAsFixed(2) : '—';
+  String _percent(dynamic value) => value is num ? '${(value * 100).toStringAsFixed(1)}%' : '—';
+
+  Widget _metric(String label, String value) => SizedBox(width: 142, child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(color: Colors.white54, fontSize: 10)),
+      const SizedBox(height: 3),
+      Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+    ]));
+
+  @override
+  void dispose() { _ticker.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Card(color: _panel, child: Padding(
+    padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('COMPANY FUNDAMENTALS', style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: _muted)),
+      const SizedBox(height: 7),
+      const Text('Look beyond the price chart', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 6),
+      const Text('Provider-reported valuation, growth, profitability and balance-sheet metrics.', style: TextStyle(color: _muted, fontSize: 12)),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: TextField(controller: _ticker, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'US ticker', border: OutlineInputBorder(), isDense: true))),
+        const SizedBox(width: 8),
+        FilledButton.icon(onPressed: _busy ? null : _load, icon: _busy ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.assessment_outlined, size: 17), label: Text(_busy ? 'Loading' : 'Load')),
+      ]),
+      if (_error != null) ...[const SizedBox(height: 10), Text(_error!, style: const TextStyle(color: Color(0xFFFF9999), fontSize: 12))],
+      if (_result != null) ...[
+        const SizedBox(height: 14),
+        Text('${_result!['company'] ?? _result!['ticker']} · ${_result!['exchange'] ?? 'Exchange unavailable'}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+        Builder(builder: (context) {
+          final valuation = Map<String, dynamic>.from(_result!['valuations'] as Map? ?? {});
+          final profitability = Map<String, dynamic>.from(_result!['profitability'] as Map? ?? {});
+          final growth = Map<String, dynamic>.from(_result!['growth'] as Map? ?? {});
+          final trading = Map<String, dynamic>.from(_result!['trading'] as Map? ?? {});
+          return Wrap(spacing: 16, runSpacing: 14, children: [
+            _metric('Market cap', _money(valuation['market_capitalization'])),
+            _metric('Trailing P/E', _number(valuation['trailing_pe'])),
+            _metric('Forward P/E', _number(valuation['forward_pe'])),
+            _metric('Revenue (TTM)', _money(growth['revenue_ttm'])),
+            _metric('Gross margin', _percent(profitability['gross_margin'])),
+            _metric('Operating margin', _percent(profitability['operating_margin'])),
+            _metric('Return on equity', _percent(profitability['return_on_equity_ttm'])),
+            _metric('Beta', _number(trading['beta'])),
+            _metric('52-week range', '${_number(trading['fifty_two_week_low'])} – ${_number(trading['fifty_two_week_high'])}'),
+          ]);
+        }),
+        const SizedBox(height: 12),
+        Text('Twelve Data · retrieved ${_result!['retrieved_at']?.toString().replaceFirst('T', ' ').split('.').first ?? 'timestamp unavailable'} UTC', style: const TextStyle(color: Colors.white38, fontSize: 10)),
+        const SizedBox(height: 6),
+        const Text('Provider data can be delayed or revised. Metrics are descriptive, not a valuation or recommendation.', style: TextStyle(color: Color(0xFFFFC66D), fontSize: 10)),
+      ],
+    ])));
+}
 
 class _AccountWatchlistPanel extends StatefulWidget {
   const _AccountWatchlistPanel();

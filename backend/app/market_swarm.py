@@ -4,6 +4,7 @@ from agents import Agent, Runner
 from backend.app.config import settings
 from backend.app.market_data import fetch_bars
 from backend.app.indicators import analyse_bars
+from backend.app.fundamentals import fetch_fundamentals, FundamentalsUnavailable
 
 MODEL = settings.openai_model
 
@@ -32,12 +33,23 @@ async def run_market_research(ticker: str, market: str, horizon: str, question: 
     except Exception as exc:
         raise RuntimeError(f"Cannot run evidence-based research without market data: {exc}") from exc
     technical_analysis = analyse_bars(market_data, horizon)
+    try:
+        fundamentals = await fetch_fundamentals(ticker)
+    except (FundamentalsUnavailable, ValueError):
+        fundamentals = None
+    available_domains = ["OHLCV technical analysis"]
+    if fundamentals is not None:
+        available_domains.append("company fundamentals")
+    unavailable_domains = ["news", "social sentiment", "macro"]
+    if fundamentals is None:
+        unavailable_domains.append("company fundamentals")
     evidence = {
         "ticker": ticker, "market": market, "horizon": horizon, "question": question,
         "market_data": market_data, "technical_analysis": technical_analysis,
-        "available_domains": ["OHLCV technical analysis"],
-        "unavailable_domains": ["news", "social sentiment", "company fundamentals", "macro"],
-        "instruction": "Do not infer unavailable domains. Indicator alignment is a heuristic, not a probability.",
+        "fundamentals": fundamentals,
+        "available_domains": available_domains,
+        "unavailable_domains": unavailable_domains,
+        "instruction": "Use only supplied evidence. Do not infer unavailable domains. Indicator alignment is a heuristic, not a probability.",
     }
     if depth == "lean":
         return (await Runner.run(market_coordinator, json.dumps(evidence))).final_output
