@@ -44,7 +44,7 @@ Acceptance: every required CI job passes on the exact release commit; reproducib
 ### P1 — Account security and abuse controls
 - [ ] Email verification with expiring, single-use, hashed verification tokens.
 - [ ] Password reset with single-use, short-lived tokens; never disclose whether an email is registered.
-- [~] Login attempts are atomically rate-limited per normalized account identifier in shared PostgreSQL/SQLite persistence; registration and trusted-proxy-aware IP throttling remain open.
+- [~] Login attempts are atomically rate-limited per normalized account identifier in shared PostgreSQL/SQLite persistence. Registration requests now have a shared fixed-window limit keyed by the ASGI peer address (PR #18); forwarded headers are not trusted, so trusted-proxy-aware client-IP attribution remains open.
 - [~] Access JWTs now require explicit type, issuer, audience, issued-at, expiry and session ID claims; persistent server-side sessions support immediate logout/revocation. PR #12 adds authenticated session listing/revocation API endpoints with account isolation tests; refresh-token rotation and client session-management UI remain open.
 - [ ] Security audit events for authentication, account changes and sensitive data access; redact credentials and tokens.
 - [ ] Account export/deletion and retention policy, including research history.
@@ -138,10 +138,10 @@ Acceptance: release candidate passes accessibility, E2E, device, security and op
 - Legal, privacy, tax, regulatory and app-store review.
 - Human approval of production deployment and release.
 
-## Eight-minute engineering automation (pending setup)
+## Eight-minute engineering automation (enabled; scheduled trigger not yet verified)
 
-- `.github/workflows/engineering-loop.yml` defines a GitHub Actions cron trigger (`*/8 * * * *`) using the official OpenAI Codex GitHub Action.
-- The eight-minute cadence leaves more room for CI checks to finish between scheduled starts. A concurrency group prevents overlapping loops; runs coalesce when a prior run is still active. The model call is skipped while any PR is open, avoiding duplicate work and repeated API spend. Each active cycle selects at most one bounded task and opens a draft PR; it never merges or deploys.
+- `.github/workflows/engineering-loop.yml` defines a GitHub Actions cron trigger (`3,11,19,27,35,43,51,59 * * * *`) using the official OpenAI Codex GitHub Action.
+- The eight-minute cadence is deliberately offset from the hour to leave more room for CI checks to finish between scheduled starts. The workflow is enabled on `main`; the manual dispatch run #51598383902 succeeded, but no `schedule`-event run was present in the repository's recent Actions history at 2026-12-24 14:31 UTC. Treat actual scheduled execution and secret configuration as unverified until a scheduled run completes. A concurrency group prevents overlapping loops; runs coalesce when a prior run is still active. The model call is skipped while any PR is open, avoiding duplicate work and repeated API spend. Each active cycle selects at most one bounded task and opens a draft PR; it never merges or deploys.
 - The model job has read-only GitHub permissions and a workspace-only Codex profile. A separate job applies the generated patch and creates the draft PR. CI can be dispatched against the exact automation branch after `workflow_dispatch` is enabled on the CI workflow.
 - Activation requires the repository Actions secret `OPENAI_API_KEY` and the repository setting that permits GitHub Actions to create pull requests. The initial setup PR itself may require a manual CI run because `GITHUB_TOKEN` does not trigger other workflows on PR creation; subsequent automation PRs request CI with `workflow_dispatch`.
 - GitHub scheduled workflows are best-effort and may be delayed; eight minutes is the requested trigger interval, not a guaranteed completion interval.
