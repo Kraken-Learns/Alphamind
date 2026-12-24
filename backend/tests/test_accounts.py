@@ -167,3 +167,29 @@ def test_successful_login_clears_failed_attempt_budget(monkeypatch, tmp_path):
     assert client.post("/api/v1/auth/login", json=payload).status_code == 200
     for _ in range(5):
         assert client.post("/api/v1/auth/login", json={**payload, "password": "wrong-password"}).status_code == 401
+
+
+
+def test_logout_revokes_access_token_immediately(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'session-revocation.db'}")
+    monkeypatch.setattr(settings, "jwt_secret_key", "test-only-secret-that-is-longer-than-thirty-two-characters")
+    accounts._engine = None
+    accounts._SessionLocal = None
+    accounts.initialize_database()
+
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "session@example.com",
+        "password": "a-very-long-test-password",
+    })
+    assert registered.status_code == 201
+    headers = {"Authorization": f"Bearer {registered.json()['access_token']}"}
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
+
+    logged_out = client.post("/api/v1/auth/logout", headers=headers)
+    assert logged_out.status_code == 204
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+    research = client.post("/api/v1/research", headers=headers, json={
+        "ticker": "AAPL", "market": "US", "horizon": "swing",
+        "question": "Should revoked sessions be rejected?", "depth": "lean",
+    })
+    assert research.status_code == 401

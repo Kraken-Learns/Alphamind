@@ -37,7 +37,7 @@ Acceptance: every required CI job passes on the exact release commit; reproducib
 - [ ] Email verification with expiring, single-use, hashed verification tokens.
 - [ ] Password reset with single-use, short-lived tokens; never disclose whether an email is registered.
 - [~] Login attempts are atomically rate-limited per normalized account identifier in shared PostgreSQL/SQLite persistence; registration and trusted-proxy-aware IP throttling remain open.
-- [ ] Token/session lifecycle: explicit token type, issuer/audience validation, rotation/revocation strategy and safe expiry handling.
+- [~] Access JWTs now require explicit type, issuer, audience, issued-at, expiry and session ID claims; persistent server-side sessions support immediate logout/revocation. Refresh-token rotation and session-management UI remain open.
 - [ ] Security audit events for authentication, account changes and sensitive data access; redact credentials and tokens.
 - [ ] Account export/deletion and retention policy, including research history.
 
