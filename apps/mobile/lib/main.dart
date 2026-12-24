@@ -330,6 +330,8 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
   bool _registerMode = false;
   bool _busy = false;
   List<String> _watchlist = [];
+  List<Map<String, dynamic>> _researchHistory = [];
+  bool _historyBusy = false;
 
   @override
   void initState() {
@@ -355,6 +357,7 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
       if (!mounted) return;
       setState(() => _accountEmail = user['email']?.toString());
       await _loadWatchlist();
+      await _loadResearchHistory();
     } catch (_) {
       // Keep the saved session for transient network failures; the next app
       // launch can retry validation without forcing the user to sign in again.
@@ -390,6 +393,7 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
         _accountEmail = userData is Map ? userData['email']?.toString() : null;
       });
       await _loadWatchlist();
+      await _loadResearchHistory();
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -412,6 +416,50 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
       if (response.statusCode != 200) throw Exception('Watchlist unavailable (${response.statusCode})');
       final rows = jsonDecode(response.body) as List;
       if (mounted) setState(() => _watchlist = rows.map((e) => e['ticker'].toString()).toList());
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+
+  Future<void> _loadResearchHistory() async {
+    if (_token == null) return;
+    if (mounted) setState(() => _historyBusy = true);
+    try {
+      final response = await http.get(
+        Uri.parse('${AppConfig.apiBaseUrl}/api/v1/research/history?limit=50'),
+        headers: _headers,
+      ).timeout(const Duration(seconds: 20));
+      if (response.statusCode == 401) {
+        await _secureStorage.delete(key: _sessionKey);
+        if (mounted) setState(() {
+          _token = null; _accountEmail = null; _watchlist = []; _researchHistory = [];
+        });
+        return;
+      }
+      if (response.statusCode != 200) {
+        throw Exception('Research history unavailable (${response.statusCode})');
+      }
+      final rows = jsonDecode(response.body) as List;
+      if (mounted) setState(() => _researchHistory =
+          rows.map((e) => Map<String, dynamic>.from(e as Map)).toList());
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _historyBusy = false);
+    }
+  }
+
+  Future<void> _deleteResearchRun(int id) async {
+    try {
+      final response = await http.delete(
+        Uri.parse('${AppConfig.apiBaseUrl}/api/v1/research/history/$id'),
+        headers: _headers,
+      ).timeout(const Duration(seconds: 15));
+      if (response.statusCode != 204) {
+        throw Exception('Could not delete saved research (${response.statusCode})');
+      }
+      if (mounted) setState(() =>
+          _researchHistory.removeWhere((item) => item['id'] == id));
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     }
@@ -499,7 +547,7 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
               await _secureStorage.delete(key: _sessionKey);
               if (mounted) {
                 setState(() {
-                  _token = null; _accountEmail = null; _watchlist = []; _error = null;
+                  _token = null; _accountEmail = null; _watchlist = []; _researchHistory = []; _error = null;
                 });
               }
             }, child: const Text('Sign out')),
@@ -527,6 +575,50 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
               icon: const Icon(Icons.close, size: 18),
             ),
           )),
+          const Divider(height: 24),
+          Row(children: [
+            const Expanded(child: Text('SAVED RESEARCH',
+              style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: _muted))),
+            IconButton(
+              tooltip: 'Refresh research history',
+              onPressed: _historyBusy ? null : _loadResearchHistory,
+              icon: const Icon(Icons.refresh, size: 18),
+            ),
+          ]),
+          if (_historyBusy && _researchHistory.isEmpty)
+            const Padding(padding: EdgeInsets.all(12),
+              child: Center(child: CircularProgressIndicator())),
+          if (!_historyBusy && _researchHistory.isEmpty)
+            const Text('Your saved research will appear here after an authenticated research run.',
+              style: TextStyle(color: _muted, fontSize: 12)),
+          ..._researchHistory.map((item) {
+            final id = (item['id'] as num).toInt();
+            final created = DateTime.tryParse(item['created_at']?.toString() ?? '');
+            final dateLabel = created == null ? 'Date unavailable'
+                : created.toLocal().toString().substring(0, 16);
+            return ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text('${item['ticker'] ?? '—'} · ${item['horizon'] ?? '—'}',
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(dateLabel, style: const TextStyle(color: _muted, fontSize: 11)),
+              trailing: IconButton(
+                tooltip: 'Delete saved research',
+                onPressed: () => _deleteResearchRun(id),
+                icon: const Icon(Icons.delete_outline, size: 18),
+              ),
+              children: [
+                Align(alignment: Alignment.centerLeft,
+                  child: Text(item['question']?.toString() ?? '',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12))),
+                const SizedBox(height: 8),
+                Container(width: double.infinity, padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: const Color(0xFF0D1822),
+                    borderRadius: BorderRadius.circular(10)),
+                  child: SelectableText(item['analysis']?.toString() ?? '',
+                    style: const TextStyle(fontSize: 12, height: 1.45))),
+              ],
+            );
+          }),
         ],
         if (_error != null) ...[
           const SizedBox(height: 8),
