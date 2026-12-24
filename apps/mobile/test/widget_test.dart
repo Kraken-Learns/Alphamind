@@ -3,17 +3,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:alphamind/main.dart';
 
 void main() {
-  testWidgets('dashboard renders its market intelligence heading', (tester) async {
+  testWidgets('dashboard renders its market intelligence sections', (tester) async {
     await tester.pumpWidget(const AlphaMindApp());
     expect(find.text('Your market, understood.'), findsOneWidget);
-    final dashboardList = find.byType(ListView).first;
-    for (var attempt = 0;
-        attempt < 8 && find.text('HISTORICAL STRATEGY TEST').evaluate().isEmpty;
-        attempt++) {
-      await tester.drag(dashboardList, const Offset(0, -500));
-      await tester.pumpAndSettle();
-    }
-    expect(find.text('HISTORICAL STRATEGY TEST'), findsOneWidget);
+
+    final dashboard = find.byKey(const Key('dashboard-scroll'));
+    final scrollable = find.descendant(
+      of: dashboard,
+      matching: find.byType(Scrollable),
+    ).first;
+
+    await tester.scrollUntilVisible(
+      find.text('LIVE US STOCK SCANNER'), 400,
+      scrollable: scrollable,
+    );
     expect(find.text('LIVE US STOCK SCANNER'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('HISTORICAL STRATEGY TEST'), 400,
+      scrollable: scrollable,
+    );
+    expect(find.text('HISTORICAL STRATEGY TEST'), findsOneWidget);
   });
 }
