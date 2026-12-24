@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from backend.app.demo import demo_signals
 from backend.app.schemas import ResearchRequest, ResearchResponse, EngineeringReviewRequest, EngineeringReviewResponse
@@ -10,7 +10,7 @@ from backend.app.engineering_swarm import run_engineering_review
 from backend.app.config import settings
 from backend.app.usage_budget import reserve_ai_call, AIBudgetExceeded
 from backend.app.scanner import DEFAULT_US_UNIVERSE, normalise_tickers, rank_scan_results
-from backend.app.accounts import router as accounts_router, initialize_database
+from backend.app.accounts import (router as accounts_router, initialize_database, optional_current_user, get_optional_db, save_research_run, User)
 
 app = FastAPI(title="AlphaMind API", version="0.3.0", description="Research-only US equities intelligence API. Demo signals are synthetic; live analysis requires a configured licensed data provider.")
 app.include_router(accounts_router)
@@ -112,10 +112,14 @@ async def engineering_review(request: EngineeringReviewRequest):
         raise HTTPException(status_code=502, detail=f"Engineering review failed: {type(exc).__name__}")
 
 @app.post("/api/v1/research", response_model=ResearchResponse)
-async def research(request: ResearchRequest):
+async def research(request: ResearchRequest, user: User | None = Depends(optional_current_user), db = Depends(get_optional_db)):
     try:
         reserve_ai_call()
         analysis = await run_market_research(request.ticker.upper(), request.market, request.horizon, request.question, request.depth)
+        if user is not None and db is not None:
+            save_research_run(db, user, ticker=request.ticker.upper(), market=request.market,
+                              horizon=request.horizon, question=request.question,
+                              depth=request.depth, analysis=analysis)
         return ResearchResponse(ticker=request.ticker.upper(), market=request.market, horizon=request.horizon, analysis=analysis)
     except AIBudgetExceeded as exc:
         raise HTTPException(status_code=429, detail=str(exc))
