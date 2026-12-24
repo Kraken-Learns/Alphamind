@@ -9,6 +9,10 @@
 
 ## API variables
 
+- DATABASE_URL: managed PostgreSQL connection string; required to enable registration, login and persistent watchlists. Use Railway's private database variable reference. Do not use a local SQLite file for production account data.
+- JWT_SECRET_KEY: generate a cryptographically random secret of at least 32 characters; required to enable authentication. Keep it private.
+- JWT_ACCESS_TOKEN_EXPIRE_MINUTES=60: access-token lifetime.
+
 - OPENAI_API_KEY: secret; optional for deterministic analysis, required for AI research/review.
 - OPENAI_MODEL: configurable model name; select a currently supported economical model and validate Agents SDK compatibility before changing it.
 - TWELVEDATA_API_KEY: secret; required for live analysis.
@@ -31,12 +35,13 @@ The £100/month target covers infrastructure and AI only; it excludes Twelve Dat
 
 ## Deferred infrastructure
 
-Add PostgreSQL when authentication, subscriptions, watchlists, durable signal history or audit records are implemented. Add Redis only for shared caching, distributed rate limits or queue workloads. Do not add cron/workers until idempotent jobs, persistence, retry/timeout policy, provider-call budgets and duplicate-run protection are tested.
+PostgreSQL is now required for accounts and watchlists. Provision a Railway PostgreSQL service and connect DATABASE_URL before enabling those endpoints. Add Redis only for shared caching, distributed rate limits or queue workloads. Add Redis only for shared caching, distributed rate limits or queue workloads. Do not add cron/workers until idempotent jobs, persistence, retry/timeout policy, provider-call budgets and duplicate-run protection are tested.
 
 ## Release gates
 
 - Backend and Flutter CI green; build both Docker images before claiming deployment verified.
 - Validate Twelve Data symbols, timestamps, entitlements and commercial redistribution rights.
 - Keep provider keys server-side and out of frontend assets/build logs.
-- Implement authentication, server-side subscription entitlements, billing, monitoring, backups and complete security review before paid production launch.
+- Account endpoints are an MVP: add email verification, password reset, login throttling, security monitoring, backup/restore drills and a full security review before public signup.
+- Implement server-side subscription entitlements, billing, monitoring, backups and complete security review before paid production launch.
 - Humans approve merges, deployments and model promotions. No broker execution.
