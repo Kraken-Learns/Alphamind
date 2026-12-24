@@ -29,7 +29,7 @@ This is the execution backlog for taking AlphaMind from its current research pro
 - [ ] Verify the latest `main` CI run is complete and green; preserve the run URL and commit SHA in release notes.
 - [x] Add Docker build validation for API and web images (PR #3; CI run https://github.com/Kraken-Learns/Alphamind/actions/runs/51554352282).
 - [x] Add a minimal API container `/health` smoke test after the API image build in CI (PR #9; exact-head CI run https://github.com/Kraken-Learns/Alphamind/actions/runs/51579805579).
-- [ ] Add Python dependency vulnerability scanning (`pip-audit`) and repository secret scanning (Gitleaks); CI implementation is in this PR pending scan results.
+- [ ] Add Python dependency vulnerability scanning (`pip-audit`) and repository secret scanning (Gitleaks); CI implementation is in this PR. Initial scan found vulnerable pytest 8.4.2 (PYSEC-2026-1845); pytest is moved to dev-only requirements with patched minimum 9.0.3, pending rescan.
 - [ ] Add a web-container homepage and web-to-API proxy smoke test; CI implementation is in this PR pending exact-head results.
 - [ ] Define required checks and branch protection; never bypass required reviews or checks.
 
