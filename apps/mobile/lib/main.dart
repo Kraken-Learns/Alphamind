@@ -342,7 +342,8 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
       if (!mounted) return;
       setState(() {
         _token = body['access_token'] as String;
-        _accountEmail = body['user']?['email']?.toString();
+        final userData = body['user'];
+        _accountEmail = userData is Map ? userData['email']?.toString() : null;
       });
       await _loadWatchlist();
     } catch (e) {
