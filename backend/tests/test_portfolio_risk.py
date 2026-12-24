@@ -12,7 +12,7 @@ def test_risk_snapshot_calculates_weights_and_hhi_deterministically():
     result = calculate_portfolio_risk([
         position("aapl", 600, sector="Technology"),
         position("MSFT", 300, sector="Technology"),
-        position("UL", 100, sector="Consumer Staples", currency="GBP"),
+        position("UL", 100, sector="Consumer Staples"),
     ])
     assert result["total_market_value"] == 1000
     assert [item["ticker"] for item in result["positions"]] == ["AAPL", "MSFT", "UL"]
@@ -20,7 +20,7 @@ def test_risk_snapshot_calculates_weights_and_hhi_deterministically():
     assert result["concentration"]["hhi"] == 0.46
     assert result["concentration"]["effective_number_of_positions"] == 2.17
     assert result["concentration"]["sectors"][0]["name"] == "Technology"
-    assert result["concentration"]["currencies"][0]["name"] == "USD"
+    assert result["concentration"]["currencies"] == [{"name": "USD", "market_value": 1000.0, "weight_pct": 100.0}]
     assert result["warnings"][0]["code"] == "SINGLE_POSITION_CONCENTRATION"
     assert result["valuation_basis"] == "user_supplied_market_values"
 
@@ -68,7 +68,7 @@ def test_portfolio_risk_snapshot_endpoint_is_available_and_stateless():
     response = client.post("/api/v1/portfolio/risk-snapshot", json={
         "positions": [
             {"ticker": "AAPL", "market_value": 700, "currency": "USD", "sector": "Technology"},
-            {"ticker": "VOD", "market_value": 300, "currency": "GBP", "sector": "Telecommunications"},
+            {"ticker": "MSFT", "market_value": 300, "currency": "USD", "sector": "Technology"},
         ]
     })
     assert response.status_code == 200
@@ -90,3 +90,20 @@ def test_portfolio_risk_snapshot_endpoint_rejects_duplicate_positions():
         ]
     })
     assert response.status_code == 422
+
+
+def test_risk_snapshot_rejects_mixed_currencies_without_fx_conversion():
+    with pytest.raises(ValueError, match="same currency"):
+        calculate_portfolio_risk([
+            position("AAPL", 100, currency="USD"),
+            position("VOD", 100, currency="GBP"),
+        ])
+
+
+def test_risk_snapshot_uses_unrounded_values_for_concentration_math():
+    result = calculate_portfolio_risk([
+        position("A", 0.004),
+        position("B", 0.006),
+    ])
+    assert result["concentration"]["hhi"] == 0.52
+    assert result["concentration"]["effective_number_of_positions"] == 1.92

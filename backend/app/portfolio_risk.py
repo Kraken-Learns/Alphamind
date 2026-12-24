@@ -53,6 +53,10 @@ def calculate_portfolio_risk(positions: list[PortfolioPosition]) -> dict:
     if len(tickers) != len(set(tickers)):
         raise ValueError("Each ticker must appear only once; combine duplicate lots first.")
 
+    currencies = {position.currency for position in positions}
+    if len(currencies) != 1:
+        raise ValueError("All positions must use the same currency; FX conversion is not available.")
+
     total = sum(position.market_value for position in positions)
     if not math.isfinite(total) or total <= 0:
         raise ValueError("Total portfolio value must be finite and positive.")
@@ -69,15 +73,16 @@ def calculate_portfolio_risk(positions: list[PortfolioPosition]) -> dict:
             "weight_pct": round(weight * 100, 2),
         })
 
-    weights = [item["market_value"] / total for item in weighted]
+    # Use unrounded source values for every calculation; rounding is presentation only.
+    weights = [position.market_value / total for position in positions]
     hhi = sum(weight * weight for weight in weights)
     sector_values: dict[str, float] = defaultdict(float)
     currency_values: dict[str, float] = defaultdict(float)
     asset_values: dict[str, float] = defaultdict(float)
-    for item in weighted:
-        sector_values[item["sector"]] += item["market_value"]
-        currency_values[item["currency"]] += item["market_value"]
-        asset_values[item["asset_type"]] += item["market_value"]
+    for position, item in zip(positions, weighted):
+        sector_values[item["sector"]] += position.market_value
+        currency_values[item["currency"]] += position.market_value
+        asset_values[item["asset_type"]] += position.market_value
 
     def exposure(values: dict[str, float]) -> list[dict]:
         return [
@@ -85,7 +90,7 @@ def calculate_portfolio_risk(positions: list[PortfolioPosition]) -> dict:
             for name, value in sorted(values.items(), key=lambda pair: (-pair[1], pair[0]))
         ]
 
-    largest = sorted(weighted, key=lambda item: (-item["market_value"], item["ticker"]))
+    largest = sorted(weighted, key=lambda item: (-next(p.market_value for p in positions if p.ticker == item["ticker"]), item["ticker"]))
     largest_weight = max(weights)
     largest_sector = max(sector_values.values()) / total
     warnings = []
@@ -112,7 +117,7 @@ def calculate_portfolio_risk(positions: list[PortfolioPosition]) -> dict:
             "hhi": round(hhi, 4),
             "effective_number_of_positions": round(1 / hhi, 2),
             "largest_position_weight_pct": round(largest_weight * 100, 2),
-            "top_five_weight_pct": round(sum(item["market_value"] for item in largest[:5]) / total * 100, 2),
+            "top_five_weight_pct": round(sum(position.market_value for position in sorted(positions, key=lambda p: (-p.market_value, p.ticker))[:5]) / total * 100, 2),
             "sectors": exposure(sector_values),
             "currencies": exposure(currency_values),
             "asset_types": exposure(asset_values),
@@ -120,7 +125,7 @@ def calculate_portfolio_risk(positions: list[PortfolioPosition]) -> dict:
         "warnings": warnings,
         "limitations": [
             "Uses only the market values and classifications supplied in this request; no prices are fetched or refreshed.",
-            "Values in different currencies are summed as supplied and are not converted to a common base currency.",
+            "All positions must use one currency; mixed-currency portfolios are rejected until sourced FX conversion is implemented.",
             "Does not calculate volatility, drawdown, liquidity, covariance, factor exposure, taxes or transaction costs.",
             "Concentration metrics describe this snapshot and are not a forecast or personalised investment recommendation.",
             "This endpoint is stateless; submitted holdings are not persisted by this calculation.",
