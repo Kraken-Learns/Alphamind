@@ -19,7 +19,7 @@ app.include_router(accounts_router)
 def startup_database():
     initialize_database()
 
-app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()], allow_origin_regex=r"^https?://(localhost|127.0.0.1)(:\d+)?$", allow_credentials=False, allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type", "Authorization"])
+app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()], allow_origin_regex=r"^https?://(localhost|127.0.0.1)(:\\d+)?$", allow_credentials=False, allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type", "Authorization"])
 
 @app.get("/health")
 def health():
@@ -75,11 +75,11 @@ async def market_scan(
 
 @app.get("/api/v1/market/{ticker}/analysis")
 async def market_analysis(ticker: str, market: str = Query(default="US", pattern="^US$"), horizon: str = Query(default="swing", pattern="^(intraday|swing)$")):
-    if not ticker or len(ticker) > 15:
-        raise HTTPException(status_code=422, detail="Ticker must contain 1–15 characters.")
     try:
         data = await fetch_bars(ticker, market, horizon)
         return analyse_bars(data, horizon)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except MarketDataUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except Exception as exc:
