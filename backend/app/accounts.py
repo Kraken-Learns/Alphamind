@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Generator
 
@@ -66,6 +67,16 @@ class AuthLoginAttempt(Base):
     bucket_key: Mapped[str] = mapped_column(String(64), nullable=False)
     window_start: Mapped[int] = mapped_column(Integer, nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class AuthSession(Base):
+    """Server-side access-session record enabling immediate logout/revocation."""
+    __tablename__ = "auth_sessions"
+
+    jti: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class WatchlistItem(Base):
@@ -153,14 +164,33 @@ def _normalise_email(email: str) -> str:
     return value
 
 
-def _issue_token(user: User) -> TokenResponse:
+TOKEN_ISSUER = "alphamind"
+TOKEN_AUDIENCE = "alphamind-api"
+
+
+def _issue_token(user: User, db: Session) -> TokenResponse:
     secret = _require_auth_config()
-    expires = datetime.now(timezone.utc) + timedelta(minutes=settings.jwt_access_token_expire_minutes)
-    token = jwt.encode({"sub": str(user.id), "exp": expires}, secret, algorithm="HS256")
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(minutes=settings.jwt_access_token_expire_minutes)
+    session_id = str(uuid.uuid4())
+    db.add(AuthSession(jti=session_id, user_id=user.id, expires_at=expires))
+    db.commit()
+    token = jwt.encode({
+        "sub": str(user.id), "iat": now, "exp": expires, "iss": TOKEN_ISSUER,
+        "aud": TOKEN_AUDIENCE, "typ": "access", "jti": session_id,
+    }, secret, algorithm="HS256")
     return TokenResponse(
         access_token=token,
         expires_in=settings.jwt_access_token_expire_minutes * 60,
         user=UserResponse(id=user.id, email=user.email),
+    )
+
+
+def _decode_access_token(raw_token: str) -> dict:
+    return jwt.decode(
+        raw_token, _require_auth_config(), algorithms=["HS256"],
+        issuer=TOKEN_ISSUER, audience=TOKEN_AUDIENCE,
+        options={"require": ["sub", "iat", "exp", "iss", "aud", "typ", "jti"]},
     )
 
 
@@ -172,8 +202,14 @@ def current_user(
     if credentials is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Bearer token required.")
     try:
-        payload = jwt.decode(credentials.credentials, secret, algorithms=["HS256"])
+        payload = _decode_access_token(credentials.credentials)
+        if payload["typ"] != "access":
+            raise jwt.InvalidTokenError("Wrong token type")
         user_id = int(payload["sub"])
+        session = db.get(AuthSession, payload["jti"])
+        now = datetime.now(timezone.utc)
+        if session is None or session.user_id != user_id or session.revoked_at is not None or session.expires_at <= now:
+            raise jwt.InvalidTokenError("Inactive session")
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired access token.")
     user = db.get(User, user_id)
@@ -196,7 +232,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(status_code=409, detail="Unable to create account; the email may already be registered.")
     db.refresh(user)
-    return _issue_token(user)
+    return _issue_token(user, db)
 
 
 def _login_bucket_key(email: str) -> str:
@@ -263,6 +299,28 @@ def me(user: User = Depends(current_user)):
     return UserResponse(id=user.id, email=user.email)
 
 
+@router.post("/auth/logout", status_code=204)
+def logout(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: Session = Depends(get_db),
+):
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="Bearer token required.")
+    try:
+        payload = _decode_access_token(credentials.credentials)
+        if payload["typ"] != "access":
+            raise jwt.InvalidTokenError("Wrong token type")
+        session = db.get(AuthSession, payload["jti"])
+        if session is None or session.user_id != int(payload["sub"]):
+            raise jwt.InvalidTokenError("Unknown session")
+    except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
+        raise HTTPException(status_code=401, detail="Invalid or expired access token.")
+    if session.revoked_at is None:
+        session.revoked_at = datetime.now(timezone.utc)
+        db.commit()
+    return None
+
+
 @router.get("/watchlist", response_model=list[WatchlistResponse])
 def get_watchlist(user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(WatchlistItem).where(WatchlistItem.user_id == user.id).order_by(WatchlistItem.ticker)).all()
@@ -313,8 +371,14 @@ def optional_current_user(
     if db is None:
         raise HTTPException(status_code=503, detail="Authenticated research history requires DATABASE_URL.")
     try:
-        payload = jwt.decode(credentials.credentials, secret, algorithms=["HS256"])
+        payload = _decode_access_token(credentials.credentials)
+        if payload["typ"] != "access":
+            raise jwt.InvalidTokenError("Wrong token type")
         user_id = int(payload["sub"])
+        session = db.get(AuthSession, payload["jti"])
+        now = datetime.now(timezone.utc)
+        if session is None or session.user_id != user_id or session.revoked_at is not None or session.expires_at <= now:
+            raise jwt.InvalidTokenError("Inactive session")
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired access token.")
     user = db.get(User, user_id)
