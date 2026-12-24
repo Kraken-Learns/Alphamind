@@ -54,6 +54,37 @@ jobs:
           file: backend/Dockerfile
           push: false
           tags: alphamind-api:ci
+      - name: Smoke-test API container health
+        run: |
+          docker run -d --name alphamind-api-smoke -p 8000:8000 -e PORT=8000 alphamind-api:ci
+          if ! python - <<'PY'
+          import json
+          import time
+          import urllib.error
+          import urllib.request
+
+          url = "http://127.0.0.1:8000/health"
+          deadline = time.monotonic() + 45
+          last_error = None
+          while time.monotonic() < deadline:
+              try:
+                  with urllib.request.urlopen(url, timeout=2) as response:
+                      payload = json.load(response)
+                      assert response.status == 200, response.status
+                      assert payload == {"status": "ok", "service": "alphamind-api"}, payload
+                      print("API container health check passed")
+                      break
+              except (OSError, urllib.error.URLError, AssertionError) as exc:
+                  last_error = exc
+                  time.sleep(1)
+          else:
+              raise SystemExit(f"API health check failed: {last_error}")
+          PY
+          then
+            docker logs alphamind-api-smoke
+            exit 1
+          fi
+          docker rm -f alphamind-api-smoke
       - name: Build web image
         uses: docker/build-push-action@v6
         with:
