@@ -2,7 +2,7 @@ name: Alphamind engineering loop
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/8 * * * *"
   workflow_dispatch:
 
 # Only one loop may run at a time. GitHub keeps at most one pending run
