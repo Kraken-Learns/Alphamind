@@ -75,3 +75,12 @@ def test_ai_daily_budget_limit(monkeypatch):
         assert False, "Expected daily cap"
     except AIBudgetExceeded:
         pass
+
+
+def test_invalid_tickers_are_rejected_before_provider_access(monkeypatch):
+    monkeypatch.setattr(settings, "twelvedata_api_key", None)
+    analysis = client.get("/api/v1/market/BAD%21/analysis?market=US&horizon=swing")
+    backtest = client.get("/api/v1/market/BAD%21/backtest?market=US&horizon=swing")
+    assert analysis.status_code == 422
+    assert backtest.status_code == 422
+    assert "valid US symbol" in analysis.json()["detail"]
