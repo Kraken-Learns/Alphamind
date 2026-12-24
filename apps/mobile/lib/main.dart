@@ -1,22 +1,43 @@
 import 'dart:convert';
-// TODO: Migrate to the SDK's replacement Material package after its cross-platform API stabilises.
-// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'config.dart';
+
+const _bg = Color(0xFF0A1119);
+const _panel = Color(0xFF121F2B);
+const _mint = Color(0xFF62D6A6);
+const _muted = Colors.white60;
 
 void main() => runApp(const AlphaMindApp());
 
 class AlphaMindApp extends StatelessWidget {
   const AlphaMindApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(title: 'AlphaMind', debugShowCheckedModeBanner: false, theme: ThemeData(brightness: Brightness.dark, colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF62D6A6), brightness: Brightness.dark), scaffoldBackgroundColor: const Color(0xFF0A1119), useMaterial3: true), home: const DashboardPage());
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'AlphaMind',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme.fromSeed(seedColor: _mint, brightness: Brightness.dark),
+      scaffoldBackgroundColor: _bg,
+      useMaterial3: true,
+    ),
+    home: const DashboardPage(),
+  );
 }
 
 class Signal {
   final String ticker, company, market, direction, horizon, summary, status;
   final int score;
-  Signal.fromJson(Map<String, dynamic> j) : ticker=j['ticker'], company=j['company'], market=j['market'], direction=j['direction'], horizon=j['horizon'], summary=j['summary'], status=j['status'], score=j['score'];
+  Signal.fromJson(Map<String, dynamic> j)
+      : ticker = j['ticker'] ?? '',
+        company = j['company'] ?? j['ticker'] ?? '',
+        market = j['market'] ?? 'US',
+        direction = j['direction'] ?? 'neutral',
+        horizon = j['horizon'] ?? 'swing',
+        summary = j['summary'] ?? 'Demo signal; no live evidence attached.',
+        status = j['status'] ?? 'DEMO',
+        score = (j['score'] as num?)?.round() ?? 50;
 }
 
 class DashboardPage extends StatefulWidget {
@@ -26,41 +47,255 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  List<Signal> signals=[];
-  bool loading=true;
+  List<Signal> signals = [];
+  bool loading = true;
   String? error;
+
   @override
-  void initState(){super.initState(); loadSignals();}
+  void initState() { super.initState(); loadSignals(); }
+
   Future<void> loadSignals() async {
     try {
-      final response=await http.get(Uri.parse('${AppConfig.apiBaseUrl}/api/v1/signals'));
-      if(response.statusCode!=200) throw Exception('API ${response.statusCode}');
-      final data=jsonDecode(response.body) as Map<String,dynamic>;
-      final items=(data['signals'] as List).map((e)=>Signal.fromJson(e as Map<String,dynamic>)).toList();
-      if(mounted) setState((){signals=items;loading=false;error=null;});
-    } catch(e){if(mounted) setState((){loading=false;error=e.toString();});}
+      final response = await http.get(Uri.parse('${AppConfig.apiBaseUrl}/api/v1/signals'));
+      if (response.statusCode != 200) throw Exception('API ${response.statusCode}');
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final items = (data['signals'] as List)
+          .map((e) => Signal.fromJson(e as Map<String, dynamic>)).toList();
+      if (mounted) setState(() { signals = items; loading = false; error = null; });
+    } catch (e) {
+      if (mounted) setState(() { loading = false; error = e.toString(); });
+    }
   }
-  Color directionColor(String d)=>d=='bullish'?const Color(0xFF62D6A6):d=='bearish'?const Color(0xFFFF7777):const Color(0xFFFFC66D);
+
+  Color directionColor(String d) => d == 'bullish' ? _mint
+      : d == 'bearish' ? const Color(0xFFFF7777) : const Color(0xFFFFC66D);
+
   @override
-  Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('AlphaMind',style:TextStyle(fontWeight:FontWeight.bold)),actions:[IconButton(onPressed:loadSignals,icon:const Icon(Icons.refresh)),const Padding(padding:EdgeInsets.only(right:16),child:Icon(Icons.account_circle_outlined))]),
-    body:RefreshIndicator(onRefresh:loadSignals,child:ListView(padding:const EdgeInsets.all(16),children:[
-      const Text('MARKET INTELLIGENCE',style:TextStyle(letterSpacing:2,color:Colors.white60,fontSize:11)),const SizedBox(height:8),const Text('Your market, understood.',style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),const SizedBox(height:16),const _DemoBanner(),const SizedBox(height:16),const _MarketAnalysisPanel(),const SizedBox(height:20),
-      const Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Research signals',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),Text('US + UK',style:TextStyle(color:Colors.white60))]),const SizedBox(height:12),
-      if(loading) const Center(child:Padding(padding:EdgeInsets.all(32),child:CircularProgressIndicator())),
-      if(error!=null) Card(child:Padding(padding:const EdgeInsets.all(16),child:Text('Could not load signals: $error'))),
-      ...signals.map((s)=>_SignalCard(signal:s,color:directionColor(s.direction))),const SizedBox(height:24),const Text('Built for evidence-led research. Signals are not personalised advice.',style:TextStyle(color:Colors.white54,fontSize:12)),
-    ])),
-    bottomNavigationBar:NavigationBar(selectedIndex:0,destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Markets'),NavigationDestination(icon:Icon(Icons.search),label:'Discover'),NavigationDestination(icon:Icon(Icons.bookmark_border),label:'Watchlist'),NavigationDestination(icon:Icon(Icons.insights),label:'Research')]),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('AlphaMind', style: TextStyle(fontWeight: FontWeight.bold)),
+      actions: [IconButton(onPressed: loadSignals, icon: const Icon(Icons.refresh)),
+        const Padding(padding: EdgeInsets.only(right: 16), child: Icon(Icons.account_circle_outlined))],
+    ),
+    body: RefreshIndicator(
+      onRefresh: () async { await loadSignals(); },
+      child: ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('MARKET INTELLIGENCE', style: TextStyle(letterSpacing: 2, color: _muted, fontSize: 11)),
+        const SizedBox(height: 8),
+        const Text('Your market, understood.', style: TextStyle(fontSize: 27, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 16),
+        const _DemoBanner(),
+        const SizedBox(height: 16),
+        const _LiveScannerPanel(),
+        const SizedBox(height: 16),
+        const _MarketAnalysisPanel(),
+        const SizedBox(height: 20),
+        const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text('Example signals', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+          Text('DEMO', style: TextStyle(color: Color(0xFFFFC66D), letterSpacing: 1.2)),
+        ]),
+        const SizedBox(height: 12),
+        if (loading) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+        if (error != null) Card(color: _panel, child: Padding(
+          padding: const EdgeInsets.all(16), child: Text('Demo feed unavailable: $error'))),
+        ...signals.map((s) => _SignalCard(signal: s, color: directionColor(s.direction))),
+        const SizedBox(height: 24),
+        const Text('Research tools, not personalised investment advice.',
+          style: TextStyle(color: Colors.white54, fontSize: 12)),
+      ]),
+    ),
+    bottomNavigationBar: NavigationBar(
+      selectedIndex: 0,
+      destinations: const [
+        NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Markets'),
+        NavigationDestination(icon: Icon(Icons.search), label: 'Discover'),
+        NavigationDestination(icon: Icon(Icons.bookmark_border), label: 'Watchlist'),
+        NavigationDestination(icon: Icon(Icons.insights), label: 'Research'),
+      ],
+    ),
   );
 }
 
 class _DemoBanner extends StatelessWidget {
   const _DemoBanner();
   @override
-  Widget build(BuildContext context)=>Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFF392D18),borderRadius:BorderRadius.circular(12),border:Border.all(color:const Color(0xFF8E6A2F))),child:const Row(children:[Icon(Icons.info_outline,color:Color(0xFFFFC66D)),SizedBox(width:10),Expanded(child:Text('DEMO DATA — Synthetic examples, not live market signals.',style:TextStyle(color:Color(0xFFFFD99A),fontSize:12))) ]));
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(color: const Color(0xFF392D18), borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: const Color(0xFF8E6A2F))),
+    child: const Row(children: [
+      Icon(Icons.info_outline, color: Color(0xFFFFC66D)), SizedBox(width: 10),
+      Expanded(child: Text('DEMO FEED BELOW — Synthetic examples are not live market signals.',
+        style: TextStyle(color: Color(0xFFFFD99A), fontSize: 12))),
+    ]),
+  );
 }
 
+class _LiveScannerPanel extends StatefulWidget {
+  const _LiveScannerPanel();
+  @override
+  State<_LiveScannerPanel> createState() => _LiveScannerPanelState();
+}
+
+class _LiveScannerPanelState extends State<_LiveScannerPanel> {
+  final _tickers = TextEditingController(text: 'AAPL,MSFT');
+  String _horizon = 'swing';
+  bool _busy = false;
+  String? _error;
+  List<Map<String, dynamic>> _results = [];
+  List<dynamic> _failures = [];
+  String? _retrievedAt;
+
+  Future<void> _scan() async {
+    final symbols = _tickers.text.trim().toUpperCase();
+    if (symbols.isEmpty) { setState(() => _error = 'Enter at least one US ticker.'); return; }
+    setState(() { _busy = true; _error = null; _results = []; _failures = []; });
+    try {
+      final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/v1/market/scan')
+          .replace(queryParameters: {'tickers': symbols, 'horizon': _horizon});
+      final response = await http.get(uri).timeout(const Duration(seconds: 45));
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode != 200) throw Exception(body['detail'] ?? 'Scan failed (${response.statusCode})');
+      final rows = (body['results'] as List? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (mounted) setState(() {
+        _results = rows;
+        _failures = body['failures'] as List? ?? [];
+        _retrievedAt = rows.isNotEmpty ? rows.first['data']?['retrieved_at']?.toString() : null;
+        if (rows.isEmpty) _error = 'No symbols could be analysed. Check the ticker symbols and data provider.';
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Color _color(String direction) => direction == 'bullish' ? _mint
+      : direction == 'bearish' ? const Color(0xFFFF7777) : const Color(0xFFFFC66D);
+
+  @override
+  void dispose() { _tickers.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    color: _panel,
+    child: Padding(padding: const EdgeInsets.all(16), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(child: Text('LIVE US STOCK SCANNER',
+            style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: _muted))),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(color: const Color(0xFF17382F), borderRadius: BorderRadius.circular(20)),
+            child: const Text('TWELVE DATA', style: TextStyle(fontSize: 9, color: _mint, letterSpacing: 1))),
+        ]),
+        const SizedBox(height: 8),
+        const Text('Find the strongest technical setups',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        const Text('Scan up to 10 US-listed tickers. Results are technical heuristics, not forecasts.',
+          style: TextStyle(color: _muted, fontSize: 12)),
+        const SizedBox(height: 14),
+        TextField(controller: _tickers, textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(labelText: 'Ticker symbols', hintText: 'AAPL,MSFT,NVDA',
+            helperText: 'Comma-separated · maximum 10', border: OutlineInputBorder(), isDense: true)),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'intraday', label: Text('Intraday')),
+              ButtonSegment(value: 'swing', label: Text('Swing')),
+            ],
+            selected: {_horizon},
+            onSelectionChanged: (v) => setState(() => _horizon = v.first),
+          )),
+          const SizedBox(width: 8),
+          FilledButton.icon(onPressed: _busy ? null : _scan,
+            icon: _busy ? const SizedBox(width: 14, height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.radar, size: 17),
+            label: Text(_busy ? 'Scanning' : 'Scan')),
+        ]),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Text(_error!, style: const TextStyle(color: Color(0xFFFF9999), fontSize: 12)),
+        ],
+        if (_results.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Row(children: [
+            Text('${_results.length} analysed', style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(width: 8),
+            if (_failures.isEmpty) const Text('· All successful', style: TextStyle(color: _mint, fontSize: 11)),
+            const Spacer(),
+            const Text('LIVE RESULTS', style: TextStyle(color: _mint, fontSize: 9, letterSpacing: 1)),
+          ]),
+          const SizedBox(height: 8),
+          ..._results.map((r) => _ScanResultRow(result: r, color: _color(r['direction']?.toString() ?? 'neutral'))),
+          if (_failures.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('${_failures.length} ticker(s) failed: ${_failures.map((e) => e['ticker'] ?? e).join(', ')}',
+              style: const TextStyle(color: Color(0xFFFFC66D), fontSize: 11)),
+          ],
+          if (_retrievedAt != null) ...[
+            const SizedBox(height: 8),
+            Text('Retrieved ${_retrievedAt!.replaceFirst('T', ' ').split('.').first} UTC',
+              style: const TextStyle(color: Colors.white38, fontSize: 10)),
+          ],
+          const SizedBox(height: 8),
+          const Text('Score = heuristic alignment, not predictive confidence or probability of profit.',
+            style: TextStyle(color: Color(0xFFFFC66D), fontSize: 10)),
+        ],
+      ],
+    )),
+  );
+}
+
+class _ScanResultRow extends StatelessWidget {
+  final Map<String, dynamic> result;
+  final Color color;
+  const _ScanResultRow({required this.result, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final indicators = Map<String, dynamic>.from(result['indicators'] as Map? ?? {});
+    final data = Map<String, dynamic>.from(result['data'] as Map? ?? {});
+    final score = (result['score'] as num?)?.toDouble() ?? 50;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: const Color(0xFF0D1822),
+        borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white10)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text(result['rank']?.toString().padLeft(2, '0') ?? '--',
+            style: const TextStyle(color: Colors.white38, fontSize: 11)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(result['ticker']?.toString() ?? '—',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+          Text((result['direction']?.toString() ?? 'neutral').toUpperCase(),
+            style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 11)),
+          const SizedBox(width: 10),
+          Text(score.toStringAsFixed(1), style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+        ]),
+        const SizedBox(height: 8),
+        ClipRRect(borderRadius: BorderRadius.circular(5), child: LinearProgressIndicator(
+          value: (score / 100).clamp(0, 1), minHeight: 5, backgroundColor: Colors.white12, color: color)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 14, runSpacing: 4, children: [
+          _metric('Close', indicators['last_close']),
+          _metric('RSI 14', indicators['rsi14']),
+          _metric('SMA 20', indicators['sma20']),
+          _metric('SMA 50', indicators['sma50']),
+        ]),
+        const SizedBox(height: 5),
+        Text('Daily bars · ${data['latest_bar_at'] ?? 'date unavailable'} · ${data['provider'] ?? 'provider unavailable'}',
+          style: const TextStyle(color: Colors.white38, fontSize: 10)),
+      ]),
+    );
+  }
+
+  Widget _metric(String label, dynamic value) => Text('$label: ${value ?? '—'}',
+    style: const TextStyle(color: Colors.white70, fontSize: 11));
+}
 
 class _MarketAnalysisPanel extends StatefulWidget {
   const _MarketAnalysisPanel();
@@ -70,7 +305,6 @@ class _MarketAnalysisPanel extends StatefulWidget {
 
 class _MarketAnalysisPanelState extends State<_MarketAnalysisPanel> {
   final _ticker = TextEditingController(text: 'AAPL');
-  String _market = 'US';
   String _horizon = 'swing';
   bool _busy = false;
   String? _error;
@@ -81,8 +315,9 @@ class _MarketAnalysisPanelState extends State<_MarketAnalysisPanel> {
     if (ticker.isEmpty) return;
     setState(() { _busy = true; _error = null; _result = null; });
     try {
-      final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/v1/market/$ticker/analysis').replace(queryParameters: {'market': _market, 'horizon': _horizon});
-      final response = await http.get(uri);
+      final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/v1/market/$ticker/analysis')
+          .replace(queryParameters: {'market': 'US', 'horizon': _horizon});
+      final response = await http.get(uri).timeout(const Duration(seconds: 30));
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode != 200) throw Exception(body['detail'] ?? 'Analysis unavailable');
       if (mounted) setState(() => _result = body);
@@ -98,43 +333,81 @@ class _MarketAnalysisPanelState extends State<_MarketAnalysisPanel> {
 
   @override
   Widget build(BuildContext context) => Card(
-    color: const Color(0xFF121F2B),
-    child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('LIVE TECHNICAL ANALYSIS', style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: Colors.white60)),
-      const SizedBox(height: 12),
-      Row(children: [
-        Expanded(child: TextField(controller: _ticker, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Ticker', hintText: 'AAPL', border: OutlineInputBorder(), isDense: true))),
-        const SizedBox(width: 8),
-        DropdownButton<String>(value: _market, items: const [DropdownMenuItem(value: 'US', child: Text('US')), DropdownMenuItem(value: 'UK', child: Text('UK'))], onChanged: (v) { if (v != null) setState(() => _market = v); }),
-      ]),
-      const SizedBox(height: 8),
-      Row(children: [
-        Expanded(child: SegmentedButton<String>(segments: const [ButtonSegment(value: 'intraday', label: Text('Intraday')), ButtonSegment(value: 'swing', label: Text('Swing'))], selected: {_horizon}, onSelectionChanged: (v) => setState(() => _horizon = v.first))),
-        const SizedBox(width: 8),
-        FilledButton(onPressed: _busy ? null : _analyse, child: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Analyse')),
-      ]),
-      if (_error != null) ...[const SizedBox(height: 12), Text(_error!, style: const TextStyle(color: Color(0xFFFF9999)))],
-      if (_result != null) ...[
-        const SizedBox(height: 16),
-        Row(children: [Expanded(child: Text('${_result!['ticker']} · ${_result!['market']} · ${_result!['horizon']}', style: const TextStyle(fontWeight: FontWeight.bold))), Text((_result!['direction'] as String).toUpperCase(), style: const TextStyle(color: Color(0xFF62D6A6), fontWeight: FontWeight.bold))]),
+    color: _panel,
+    child: Padding(padding: const EdgeInsets.all(16), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('SINGLE STOCK ANALYSIS', style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: _muted)),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: TextField(controller: _ticker, textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(labelText: 'US ticker', hintText: 'AAPL',
+              border: OutlineInputBorder(), isDense: true))),
+          const SizedBox(width: 8),
+          FilledButton(onPressed: _busy ? null : _analyse,
+            child: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Analyse')),
+        ]),
         const SizedBox(height: 8),
-        Text('Alignment score: ${_result!['score']}/100 — not a probability', style: const TextStyle(color: Colors.white70)),
-        const SizedBox(height: 8),
-        Text('RSI 14: ${_result!['indicators']['rsi14']}  ·  SMA 20: ${_result!['indicators']['sma20']}', style: const TextStyle(fontSize: 12, color: Colors.white60)),
-        Text('Provider: ${_result!['data']['provider']} · Latest bar: ${_result!['data']['latest_bar_at']}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
-        const SizedBox(height: 8),
-        const Text('Research-only heuristic. Not a validated prediction or investment advice.', style: TextStyle(fontSize: 11, color: Color(0xFFFFC66D))),
+        SegmentedButton<String>(
+          segments: const [ButtonSegment(value: 'intraday', label: Text('Intraday')),
+            ButtonSegment(value: 'swing', label: Text('Swing'))],
+          selected: {_horizon}, onSelectionChanged: (v) => setState(() => _horizon = v.first)),
+        if (_error != null) ...[const SizedBox(height: 10),
+          Text(_error!, style: const TextStyle(color: Color(0xFFFF9999), fontSize: 12))],
+        if (_result != null) ...[
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(child: Text('${_result!['ticker']} · US · ${_result!['horizon']}',
+              style: const TextStyle(fontWeight: FontWeight.bold))),
+            Text((_result!['direction'] as String? ?? 'neutral').toUpperCase(),
+              style: const TextStyle(color: _mint, fontWeight: FontWeight.bold)),
+          ]),
+          const SizedBox(height: 8),
+          Text('Alignment score: ${_result!['score']}/100 — not a probability',
+            style: const TextStyle(color: Colors.white70)),
+          const SizedBox(height: 8),
+          Text('RSI 14: ${_result!['indicators']?['rsi14']}  ·  SMA 20: ${_result!['indicators']?['sma20']}',
+            style: const TextStyle(fontSize: 12, color: _muted)),
+          Text('Provider: ${_result!['data']?['provider']} · Latest bar: ${_result!['data']?['latest_bar_at']}',
+            style: const TextStyle(fontSize: 11, color: Colors.white54)),
+          const SizedBox(height: 8),
+          const Text('Research-only heuristic. Not a validated prediction or investment advice.',
+            style: TextStyle(fontSize: 11, color: Color(0xFFFFC66D))),
+        ],
       ],
-    ])),
+    )),
   );
 }
 
 class _SignalCard extends StatelessWidget {
-  final Signal signal; final Color color;
-  const _SignalCard({required this.signal,required this.color});
+  final Signal signal;
+  final Color color;
+  const _SignalCard({required this.signal, required this.color});
   @override
-  Widget build(BuildContext context)=>Card(margin:const EdgeInsets.only(bottom:12),color:const Color(0xFF121F2B),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Row(children:[Expanded(child:Text(signal.ticker,style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold))),Text(signal.direction.toUpperCase(),style:TextStyle(color:color,fontWeight:FontWeight.bold))]),const SizedBox(height:4),Text('${signal.company} · ${signal.market} · ${signal.horizon}',style:const TextStyle(color:Colors.white60,fontSize:12)),const SizedBox(height:14),
-    Row(children:[Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:signal.score/100,minHeight:7,backgroundColor:Colors.white12,color:color))),const SizedBox(width:12),Text('${signal.score}/100',style:const TextStyle(fontWeight:FontWeight.bold))]),const SizedBox(height:10),Text(signal.summary,style:const TextStyle(color:Colors.white70)),const SizedBox(height:8),Text(signal.status,style:const TextStyle(color:Color(0xFFFFC66D),fontSize:10,letterSpacing:1.5)),
-  ])));
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 12), color: _panel,
+    child: Padding(padding: const EdgeInsets.all(16), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(signal.ticker, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+          Text(signal.direction.toUpperCase(), style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+        ]),
+        const SizedBox(height: 4),
+        Text('${signal.company} · ${signal.market} · ${signal.horizon}',
+          style: const TextStyle(color: _muted, fontSize: 12)),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(value: (signal.score / 100).clamp(0, 1),
+              minHeight: 7, backgroundColor: Colors.white12, color: color))),
+          const SizedBox(width: 12),
+          Text('${signal.score}/100', style: const TextStyle(fontWeight: FontWeight.bold)),
+        ]),
+        const SizedBox(height: 10),
+        Text(signal.summary, style: const TextStyle(color: Colors.white70)),
+        const SizedBox(height: 8),
+        Text(signal.status, style: const TextStyle(color: Color(0xFFFFC66D), fontSize: 10, letterSpacing: 1.5)),
+      ],
+    )),
+  );
 }
