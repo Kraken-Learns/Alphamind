@@ -154,3 +154,13 @@ Acceptance: release candidate passes accessibility, E2E, device, security and op
 5. Do not deploy, alter production infrastructure/secrets/billing, run destructive migrations, add unlicensed feeds or enable broker execution without separate explicit approval.
 6. If a milestone depends on a contract, credential, account, legal decision or owner-only action, implement only the safe interface and mark the dependency blocked.
 7. **Do not label AlphaMind launch-ready until all applicable P0–P10 acceptance gates are evidenced and the owner has approved the release.**
+
+
+### P0 evidence refresh — 2026-12-24 22:48 UTC
+
+- PR #26 updated head `2adb4051daab6ac322f17607f6c940b0d95259e2` completed exact-head CI run #51672157464 successfully. All five jobs passed: `backend`, `flutter`, `docker`, `security`, and `flutter-security / osv-scan`. The Flutter job completed analysis, tests, web release build and Android debug APK build; Docker built and smoke-tested API and web images; security completed dependency audit and secret scan.
+- Run artifacts: OSV SARIF artifact #17803206795 expires 2026-12-29 21:43 UTC; Docker build records #17802742672 and #17803610803 expire 2027-03-24 21:43 UTC. These are CI evidence/build records, not a signed, reproducible release artifact set.
+- Repository-wide Actions query `event=schedule` currently returns exactly one run: #51664384181, completed successfully on main SHA `2b8163887215466311850e26cc1779292592070d` at 2026-12-24 20:47 UTC. This confirms one real cron delivery only; the heartbeat job succeeded while agent/proposal work skipped because PR #26 was open. Sustained cadence is not yet evidenced.
+- Engineering-loop workflow remains active. Main remains `2b8163887215466311850e26cc1779292592070d`; live branch API still reports `protected: false`, required checks off, and rulesets remain empty. Owner-deferred branch protection remains an explicit P0 release blocker.
+- PR #26 remains open and mergeable. Its only review is the existing owner-authored `COMMENTED` review; no independent approval or review threads exist. No open issues were returned by issue search (repository metadata reports one open issue count, requiring reconciliation on the next inspection).
+- Remaining P0: independent review; owner configuration and verification of required branch protection; sustained scheduled heartbeat evidence; reproducible signed release artifacts and retained scan evidence. Do not merge or mark P0 complete on CI success alone.
