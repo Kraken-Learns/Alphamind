@@ -18,7 +18,7 @@ This is the execution backlog for taking AlphaMind from its current research pro
 | CI | Partial | Main CI is green on `cd23c23` (run #173, https://github.com/Kraken-Learns/Alphamind/actions/runs/51591390693); all five jobs passed after PR #14 merged. Flutter lockfile enforcement and OSV scanning were added by PR #11 (exact-head run #156, https://github.com/Kraken-Learns/Alphamind/actions/runs/51586040870), merged as `1f19091`. Python dependency audit, Gitleaks, API health and web homepage/API-proxy smoke tests remain in CI. Owner-side branch protection remains open. |
 | Production persistence | Partial | Railway Postgres with persistent volume is documented; versioned migrations and restore drills absent. |
 | Subscription SaaS | Not implemented | No server-side entitlements, billing lifecycle or webhook verification. |
-| Portfolio analytics/risk | Not implemented | No portfolio-level exposure, concentration, liquidity or drawdown service. |
+| Portfolio analytics/risk | Partial | Stateless API calculates user-supplied position weights and position/sector/currency/asset concentration; no persistence, FX conversion, sourced pricing, volatility, liquidity or drawdown yet. |
 | Operations/security/compliance | Not ready | No full observability/SLO, incident process, security review or public-launch approval. |
 
 ## Product scope and market coverage
@@ -98,8 +98,8 @@ Acceptance: published performance claims have reproducible methodology, leakage 
 Acceptance: each feed has documented contractual permission, entitlement checks, source attribution, retention policy and freshness tests. No unlicensed ingestion or redistribution.
 
 ### P7 — Portfolio analytics and deterministic risk
-- [ ] Add user-defined portfolio/watchlist holdings without connecting to a broker.
-- [ ] Calculate position weights, sector/asset concentration, volatility, drawdown, liquidity and correlated exposure from sourced data.
+- [~] Add stateless user-supplied holdings risk snapshot API (`POST /api/v1/portfolio/risk-snapshot`); no broker connection or persistence. Flutter portfolio UX and account-bound saved holdings remain open.
+- [~] Calculate deterministic position weights, HHI/effective position count, top-five weight, and sector/currency/asset concentration from supplied values. FX conversion, sourced pricing, volatility, drawdown, liquidity and correlated exposure remain open.
 - [ ] Add deterministic risk gates and explainable warnings; AI may explain but cannot override them.
 - [ ] Clearly label delayed/missing prices and avoid personal investment recommendations.
 

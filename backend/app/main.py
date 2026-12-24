@@ -12,9 +12,11 @@ from backend.app.config import settings
 from backend.app.usage_budget import reserve_ai_call, AIBudgetExceeded
 from backend.app.scanner import DEFAULT_US_UNIVERSE, normalise_tickers, rank_scan_results
 from backend.app.accounts import (router as accounts_router, initialize_database, optional_current_user, get_optional_db, save_research_run, User)
+from backend.app.portfolio_risk import router as portfolio_risk_router
 
 app = FastAPI(title="AlphaMind API", version="0.3.0", description="Research-only US equities intelligence API. Demo signals are synthetic; live analysis requires a configured licensed data provider.")
 app.include_router(accounts_router)
+app.include_router(portfolio_risk_router)
 
 @app.on_event("startup")
 def startup_database():
