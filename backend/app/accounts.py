@@ -285,13 +285,24 @@ def _consume_fixed_window_attempt(
     """Atomically consume a shared fixed-window budget across API replicas."""
     window_seconds = max(1, window_seconds)
     now = datetime.now(timezone.utc).timestamp()
-    window_start = int(now // window_seconds)
-    window_end = (window_start + 1) * window_seconds
+    # Store epoch-aligned seconds, not a window ordinal: login and registration
+    # use different window lengths but share this table.
+    window_start = int(now // window_seconds) * window_seconds
+    window_end = window_start + window_seconds
     bucket_key = _rate_limit_bucket_key(namespace, identifier)
     table = AuthLoginAttempt.__table__
     values = {"bucket_key": bucket_key, "window_start": window_start, "attempts": 1}
     dialect = db.get_bind().dialect.name
-    db.execute(delete(AuthLoginAttempt).where(AuthLoginAttempt.window_start < window_start - 1))
+    retention_seconds = 2 * max(
+        1,
+        settings.auth_login_window_seconds,
+        settings.auth_register_window_seconds,
+    )
+    db.execute(
+        delete(AuthLoginAttempt).where(
+            AuthLoginAttempt.window_start < int(now) - retention_seconds
+        )
+    )
     if dialect == "postgresql":
         statement = pg_insert(table).values(**values)
     elif dialect == "sqlite":
