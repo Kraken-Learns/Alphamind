@@ -1,56 +1,48 @@
 from datetime import datetime, timezone
+from time import monotonic
 import httpx
 from backend.app.config import settings
 
 BASE_URL = "https://api.twelvedata.com/time_series"
+_cache: dict[tuple[str, str, str], tuple[float, dict]] = {}
 
 class MarketDataUnavailable(RuntimeError):
     pass
 
 async def fetch_bars(ticker: str, market: str, horizon: str) -> dict:
-    """Fetch licensed-provider OHLCV data. Never silently substitutes synthetic data."""
+    """Fetch licensed-provider OHLCV; bounded in-process TTL cache; never substitutes synthetic data."""
     if not settings.twelvedata_api_key:
         raise MarketDataUnavailable("TWELVEDATA_API_KEY is not configured; live analysis is disabled.")
+    key = (ticker.upper(), market, horizon)
+    now = monotonic()
+    cached = _cache.get(key)
+    if cached and cached[0] > now:
+        return cached[1]
     interval = "5min" if horizon == "intraday" else "1day"
-    symbol = ticker.upper()
-    params = {
-        "symbol": symbol,
-        "interval": interval,
-        "outputsize": 100,
-        "apikey": settings.twelvedata_api_key,
-        "format": "JSON",
-        "timezone": "UTC",
-    }
+    params = {"symbol": ticker.upper(), "interval": interval, "outputsize": 100, "apikey": settings.twelvedata_api_key, "format": "JSON", "timezone": "UTC"}
     if market == "UK":
         params["exchange"] = "LSE"
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        response = await client.get(BASE_URL, params=params)
-        response.raise_for_status()
-        payload = response.json()
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(BASE_URL, params=params)
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise MarketDataUnavailable(f"Twelve Data request failed: {type(exc).__name__}") from exc
     if "values" not in payload:
-        message = payload.get("message") or payload.get("code") or "Provider returned no OHLCV values"
-        raise MarketDataUnavailable(str(message))
+        raise MarketDataUnavailable(str(payload.get("message") or payload.get("code") or "Provider returned no OHLCV values"))
     bars = []
     for item in reversed(payload["values"]):
         try:
-            bars.append({
-                "datetime": item["datetime"],
-                "open": float(item["open"]),
-                "high": float(item["high"]),
-                "low": float(item["low"]),
-                "close": float(item["close"]),
-                "volume": float(item.get("volume") or 0),
-            })
+            bars.append({"datetime": item["datetime"], "open": float(item["open"]), "high": float(item["high"]), "low": float(item["low"]), "close": float(item["close"]), "volume": float(item.get("volume") or 0)})
         except (KeyError, TypeError, ValueError):
             continue
     if len(bars) < 20:
         raise MarketDataUnavailable(f"Insufficient valid bars from provider ({len(bars)} received; 20 required).")
-    return {
-        "provider": "Twelve Data",
-        "interval": interval,
-        "market": market,
-        "ticker": ticker.upper(),
-        "retrieved_at": datetime.now(timezone.utc).isoformat(),
-        "latest_bar_at": bars[-1]["datetime"],
-        "bars": bars,
-    }
+    result = {"provider": "Twelve Data", "interval": interval, "market": market, "ticker": ticker.upper(), "retrieved_at": datetime.now(timezone.utc).isoformat(), "latest_bar_at": bars[-1]["datetime"], "bars": bars}
+    ttl = settings.market_data_cache_ttl_intraday if horizon == "intraday" else settings.market_data_cache_ttl_swing
+    _cache[key] = (now + max(0, ttl), result)
+    if len(_cache) > max(1, settings.market_data_cache_max_entries):
+        oldest = min(_cache, key=lambda item: _cache[item][0])
+        _cache.pop(oldest, None)
+    return result
