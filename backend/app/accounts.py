@@ -199,22 +199,27 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     return _issue_token(user)
 
 
+def _login_bucket_key(email: str) -> str:
+    secret = _require_auth_config()
+    return hmac.new(secret.encode("utf-8"), email.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
 def _consume_login_attempt(db: Session, email: str) -> None:
-    """Atomically reserve a login attempt in the shared database.
+    """Atomically record a failed login in the shared database.
 
     This per-account limiter is shared across API replicas. IP-based throttling
     remains a separate control because proxy client-IP trust must be configured
     explicitly before forwarded headers can be used safely.
     """
-    secret = _require_auth_config()
     window_seconds = max(1, settings.auth_login_window_seconds)
     now = datetime.now(timezone.utc).timestamp()
     window_start = int(now // window_seconds)
     window_end = (window_start + 1) * window_seconds
-    bucket_key = hmac.new(secret.encode("utf-8"), email.encode("utf-8"), hashlib.sha256).hexdigest()
+    bucket_key = _login_bucket_key(email)
     table = AuthLoginAttempt.__table__
     values = {"bucket_key": bucket_key, "window_start": window_start, "attempts": 1}
     dialect = db.get_bind().dialect.name
+    db.execute(delete(AuthLoginAttempt).where(AuthLoginAttempt.window_start < window_start - 1))
     if dialect == "postgresql":
         statement = pg_insert(table).values(**values)
     elif dialect == "sqlite":
@@ -236,14 +241,20 @@ def _consume_login_attempt(db: Session, email: str) -> None:
         )
 
 
+def _clear_login_attempts(db: Session, email: str) -> None:
+    db.execute(delete(AuthLoginAttempt).where(AuthLoginAttempt.bucket_key == _login_bucket_key(email)))
+    db.commit()
+
+
 @router.post("/auth/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     _require_auth_config()
     email = _normalise_email(payload.email)
-    _consume_login_attempt(db, email)
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not password_hash.verify(payload.password, user.password_hash):
+        _consume_login_attempt(db, email)
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+    _clear_login_attempts(db, email)
     return _issue_token(user)
 
 
