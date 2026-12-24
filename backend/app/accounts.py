@@ -9,16 +9,19 @@ import hashlib
 import ipaddress
 import hmac
 import re
+import secrets
+import smtplib
 import uuid
+from email.message import EmailMessage
 from datetime import datetime, timedelta, timezone
 from typing import Generator
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from pwdlib import PasswordHash
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, delete, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, delete, select, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -78,6 +81,24 @@ class AuthSession(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class UserEmailVerification(Base):
+    """Verification state is separate so existing user tables need no ALTER."""
+    __tablename__ = "user_email_verifications"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class EmailVerificationToken(Base):
+    """Single-use verification token; only its SHA-256 digest is persisted."""
+    __tablename__ = "email_verification_tokens"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
 class WatchlistItem(Base):
@@ -170,6 +191,86 @@ def _normalise_email(email: str) -> str:
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     return value
 
+
+def _email_delivery_configured() -> bool:
+    # If SMTP authentication is requested, require both halves of the credential.
+    credentials_valid = not settings.smtp_username or bool(settings.smtp_password)
+    return bool(settings.smtp_host and settings.smtp_from_email and credentials_valid)
+
+
+def _send_verification_email(email: str, raw_token: str) -> None:
+    """Deliver a short-lived verification code using owner-configured SMTP."""
+    if not _email_delivery_configured():
+        raise RuntimeError("Email delivery is not configured.")
+    message = EmailMessage()
+    message["Subject"] = "Verify your AlphaMind email"
+    message["From"] = settings.smtp_from_email
+    message["To"] = email
+    message.set_content(
+        "Use this one-time AlphaMind email verification code:\n\n"
+        f"{raw_token}\n\n"
+        f"It expires in {settings.email_verification_token_expire_minutes} minutes. "
+        "If you did not create this account, you can ignore this message."
+    )
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
+        if settings.smtp_use_tls:
+            smtp.starttls()
+        if settings.smtp_username:
+            smtp.login(settings.smtp_username, settings.smtp_password or "")
+        smtp.send_message(message)
+
+
+def _create_email_verification_token(db: Session, user: User) -> str:
+    now = datetime.now(timezone.utc)
+    db.execute(
+        update(EmailVerificationToken)
+        .where(EmailVerificationToken.user_id == user.id, EmailVerificationToken.used_at.is_(None))
+        .values(used_at=now)
+    )
+    raw_token = secrets.token_urlsafe(32)
+    db.add(EmailVerificationToken(
+        user_id=user.id,
+        token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+        expires_at=now + timedelta(minutes=max(1, settings.email_verification_token_expire_minutes)),
+    ))
+    db.commit()
+    return raw_token
+
+
+def _email_is_verified(db: Session, user: User) -> bool:
+    state = db.get(UserEmailVerification, user.id)
+    return state.verified if state is not None else not settings.auth_require_verified_email
+
+
+def _require_verified_email(db: Session, user: User) -> None:
+    if settings.auth_require_verified_email and not _email_is_verified(db, user):
+        raise HTTPException(status_code=403, detail="Verify your email address before signing in.")
+
+
+def _confirm_email_verification(db: Session, raw_token: str) -> bool:
+    digest = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    now = datetime.now(timezone.utc)
+    token = db.scalar(
+        select(EmailVerificationToken)
+        .where(EmailVerificationToken.token_hash == digest)
+        .with_for_update()
+    )
+    if token is None or token.used_at is not None:
+        return False
+    expires_at = token.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at <= now:
+        return False
+    state = db.get(UserEmailVerification, token.user_id)
+    if state is None:
+        state = UserEmailVerification(user_id=token.user_id, verified=True)
+        db.add(state)
+    else:
+        state.verified = True
+    token.used_at = now
+    db.commit()
+    return True
 
 
 def _registration_client_ip(request: Request) -> str | None:
@@ -281,16 +382,20 @@ def current_user(
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account no longer exists.")
+    _require_verified_email(db, user)
     return user
 
 
-@router.post("/auth/register", response_model=TokenResponse, status_code=201)
+@router.post("/auth/register", status_code=201)
 def register(
     payload: RegisterRequest,
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
 ):
     _require_auth_config()
+    if settings.auth_require_verified_email and not _email_delivery_configured():
+        raise HTTPException(status_code=503, detail="Email verification delivery is not configured.")
     client_ip = _registration_client_ip(request)
     if client_ip is None:
         raise HTTPException(status_code=503, detail="Registration rate limiting is unavailable.")
@@ -313,7 +418,61 @@ def register(
         db.rollback()
         raise HTTPException(status_code=409, detail="Unable to create account; the email may already be registered.")
     db.refresh(user)
+    db.add(UserEmailVerification(user_id=user.id, verified=False))
+    db.commit()
+    if _email_delivery_configured():
+        raw_token = _create_email_verification_token(db, user)
+        try:
+            _send_verification_email(user.email, raw_token)
+        except Exception:
+            if settings.auth_require_verified_email:
+                raise HTTPException(status_code=503, detail="Verification email could not be delivered. Try again later.")
+    if settings.auth_require_verified_email:
+        response.status_code = 202
+        return {"message": "If the address can receive mail, a verification code has been sent."}
     return _issue_token(user, db)
+
+
+class VerificationRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=320)
+
+
+class VerificationConfirmRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=256)
+
+
+@router.post("/auth/verification/resend", status_code=202)
+def resend_verification(payload: VerificationRequest, db: Session = Depends(get_db)):
+    _require_auth_config()
+    email = _normalise_email(payload.email)
+    _consume_fixed_window_attempt(
+        db, namespace="verify-email", identifier=email,
+        max_attempts=settings.auth_verification_max_attempts,
+        window_seconds=settings.auth_verification_window_seconds,
+        detail="Too many verification requests. Try again later.",
+    )
+    user = db.scalar(select(User).where(User.email == email))
+    if user is not None and _email_delivery_configured():
+        state = db.get(UserEmailVerification, user.id)
+        if state is None:
+            state = UserEmailVerification(user_id=user.id, verified=False)
+            db.add(state)
+            db.commit()
+        if not state.verified:
+            raw_token = _create_email_verification_token(db, user)
+            try:
+                _send_verification_email(user.email, raw_token)
+            except Exception:
+                pass
+    return {"message": "If the address can receive mail, a verification code has been sent."}
+
+
+@router.post("/auth/verify-email")
+def verify_email(payload: VerificationConfirmRequest, db: Session = Depends(get_db)):
+    _require_auth_config()
+    if not _confirm_email_verification(db, payload.token):
+        raise HTTPException(status_code=400, detail="Verification code is invalid, expired or already used.")
+    return {"verified": True}
 
 
 def _rate_limit_bucket_key(namespace: str, identifier: str) -> str:
@@ -400,6 +559,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
         _consume_login_attempt(db, email)
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
     _clear_login_attempts(db, email)
+    _require_verified_email(db, user)
     return _issue_token(user, db)
 
 
@@ -541,6 +701,7 @@ def optional_current_user(
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account no longer exists.")
+    _require_verified_email(db, user)
     return user
 
 

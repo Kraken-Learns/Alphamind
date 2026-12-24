@@ -41,8 +41,8 @@ AlphaMind is a US and UK equities research and portfolio intelligence product, n
 
 Acceptance: every required CI job passes on the exact release commit; reproducible build artifacts and scan results are retained.
 
-### P1 — Account security and abuse controls
-- [ ] Email verification with expiring, single-use, hashed verification tokens.
+### P1 — Account security and abuse controls\n\nEmail verification configuration: AUTH_REQUIRE_VERIFIED_EMAIL (default false during rollout), SMTP_HOST, SMTP_PORT, optional SMTP_USERNAME/SMTP_PASSWORD, SMTP_FROM_EMAIL, and EMAIL_VERIFICATION_TOKEN_EXPIRE_MINUTES. Enable enforcement only after SMTP delivery and the client verification flow are validated in staging.
+- [~] Backend email verification foundation: expiring single-use tokens are stored as SHA-256 digests, SMTP delivery is configurable, resend responses do not disclose account existence, and optional enforcement gates login and authenticated API access. Flutter verification UX, production SMTP credentials, enforcement rollout and migration adoption remain open.
 - [ ] Password reset with single-use, short-lived tokens; never disclose whether an email is registered.
 - [~] Login attempts are atomically rate-limited per normalized account identifier in shared PostgreSQL/SQLite persistence. Registration uses a shared fixed-window limit; forwarded client-IP attribution is enabled only when the immediate ASGI peer matches an explicitly configured `TRUSTED_PROXY_CIDRS` network. Tests cover untrusted peers, trusted proxy chains, malformed headers and invalid configuration. Deployment owners must configure the actual proxy CIDRs; an empty setting preserves peer-only attribution.
 - [~] Access JWTs now require explicit type, issuer, audience, issued-at, expiry and session ID claims; persistent server-side sessions support immediate logout/revocation. PR #12 adds authenticated session listing/revocation API endpoints with account isolation tests; refresh-token rotation and client session-management UI remain open.

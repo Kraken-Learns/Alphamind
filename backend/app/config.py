@@ -13,6 +13,16 @@ class Settings(BaseSettings):
     auth_register_max_attempts: int = 5
     auth_register_window_seconds: int = 3600
     trusted_proxy_cidrs: str = ""
+    auth_require_verified_email: bool = False
+    auth_verification_max_attempts: int = 3
+    auth_verification_window_seconds: int = 3600
+    email_verification_token_expire_minutes: int = 60
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_use_tls: bool = True
     cors_origins: str = "http://localhost:5000,http://localhost:8000,http://localhost:3000"
     market_data_cache_ttl_intraday: int = 60
     market_data_cache_ttl_swing: int = 900
