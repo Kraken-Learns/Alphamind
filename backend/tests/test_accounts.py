@@ -242,3 +242,47 @@ def test_account_sessions_can_be_listed_and_revoked_without_cross_account_access
     assert revoked.status_code == 204
     assert client.get("/api/v1/auth/me", headers=another_headers).status_code == 401
     assert client.get("/api/v1/auth/me", headers=first_headers).status_code == 200
+
+
+def test_registration_is_rate_limited_by_peer_ip_and_ignores_forwarded_headers(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'registration-rate-limit.db'}")
+    monkeypatch.setattr(settings, "jwt_secret_key", "test-only-secret-that-is-longer-than-thirty-two-characters")
+    monkeypatch.setattr(settings, "auth_register_max_attempts", 2)
+    monkeypatch.setattr(settings, "auth_register_window_seconds", 3600)
+    accounts._engine = None
+    accounts._SessionLocal = None
+    accounts.initialize_database()
+
+    for email in ("first@example.com", "second@example.com"):
+        response = client.post("/api/v1/auth/register", json={
+            "email": email,
+            "password": "a-very-long-test-password",
+        })
+        assert response.status_code == 201
+
+    # Registration and login use independent buckets in the shared counter table.
+    login = client.post("/api/v1/auth/login", json={
+        "email": "unknown@example.com",
+        "password": "incorrect-password",
+    })
+    assert login.status_code == 401
+
+    # A caller cannot evade the registration budget by supplying an untrusted
+    # X-Forwarded-For value; only the ASGI peer address is used.
+    blocked = client.post(
+        "/api/v1/auth/register",
+        headers={"X-Forwarded-For": "198.51.100.42"},
+        json={"email": "third@example.com", "password": "a-very-long-test-password"},
+    )
+    assert blocked.status_code == 429
+    assert int(blocked.headers["retry-after"]) > 0
+
+    _, factory = accounts._database()
+    with factory() as db:
+        buckets = db.query(accounts.AuthLoginAttempt).all()
+        registration_buckets = [
+            item for item in buckets
+            if item.bucket_key == accounts._rate_limit_bucket_key("register-ip", "testclient")
+        ]
+        assert len(registration_buckets) == 1
+        assert registration_buckets[0].attempts == 3
