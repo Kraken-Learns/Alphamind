@@ -15,7 +15,7 @@ This is the execution backlog for taking AlphaMind from its current research pro
 | AI research coordinator/specialists | Partial | Optional lean/deep OpenAI interpretation; missing news/social/macro domains must abstain. |
 | Accounts, watchlists and research history | Partial | PostgreSQL-backed email/password accounts, per-user watchlists and bounded history; recovery, verification and abuse controls absent. |
 | Historical simulation | Prototype | SMA20/SMA50 long/flat simulation; no point-in-time guarantees, corporate-action treatment, robust slippage, walk-forward or out-of-sample evidence. |
-| CI | Partial | Backend tests, Flutter analysis/tests, web and Android debug builds. Current main workflow must be green; Docker image builds, security scanning and deployment smoke tests remain open. |
+| CI | Partial | Main CI is green on `28f32bc` (run #151). PR #10 adds Python dependency audit, Gitleaks, API health and web homepage/API-proxy smoke tests; Flutter dependency locking/scanning and owner-side branch protection remain open. |
 | Production persistence | Partial | Railway Postgres with persistent volume is documented; versioned migrations and restore drills absent. |
 | Subscription SaaS | Not implemented | No server-side entitlements, billing lifecycle or webhook verification. |
 | Portfolio analytics/risk | Not implemented | No portfolio-level exposure, concentration, liquidity or drawdown service. |
@@ -26,11 +26,12 @@ This is the execution backlog for taking AlphaMind from its current research pro
 ### P0 — Establish release gates and CI evidence
 - [x] Backend test suite exists and runs in GitHub Actions.
 - [x] Flutter analysis, widget tests, web release build and Android debug build are configured in CI.
-- [ ] Verify the latest `main` CI run is complete and green; preserve the run URL and commit SHA in release notes.
+- [x] Verify the latest `main` CI run is complete and green; commit `28f32bc` (run https://github.com/Kraken-Learns/Alphamind/actions/runs/51580509893).
 - [x] Add Docker build validation for API and web images (PR #3; CI run https://github.com/Kraken-Learns/Alphamind/actions/runs/51554352282).
-- [x] Add a minimal API container `/health` smoke test after the API image build in CI (this PR).
-- [ ] Add dependency/security scanning, secret scanning and a web smoke test.
-- [ ] Define required checks and branch protection; never bypass required reviews or checks.
+- [x] Add a minimal API container `/health` smoke test after the API image build in CI (PR #9; exact-head CI run https://github.com/Kraken-Learns/Alphamind/actions/runs/51579805579).
+- [x] Add Python dependency vulnerability scanning (`pip-audit`) and repository secret scanning (Gitleaks); exact-head PR #10 CI run passed (https://github.com/Kraken-Learns/Alphamind/actions/runs/51580873633). Initial scan found vulnerable pytest 8.4.2 (PYSEC-2026-1845); pytest is now dev-only with patched minimum 9.0.3. Flutter dependency locking/scanning remains open.
+- [x] Add a web-container homepage and web-to-API proxy smoke test; exact-head PR #10 CI run passed (https://github.com/Kraken-Learns/Alphamind/actions/runs/51580873633).
+- [ ] Define required checks and branch protection; no repository rulesets are configured, and the connected GitHub integration cannot read classic branch-protection settings (403). Owner must configure/verify the `backend`, `flutter`, `docker` and `security` checks; never bypass required reviews or checks.
 
 Acceptance: every required CI job passes on the exact release commit; reproducible build artifacts and scan results are retained.
 
