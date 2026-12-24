@@ -53,7 +53,36 @@ jobs:
           context: .
           file: backend/Dockerfile
           push: false
+          load: true
           tags: alphamind-api:ci
+      - name: Smoke test API container health
+        run: |
+          set -euo pipefail
+          container_id="$(docker run -d -p 8000:8000 -e PORT=8000 alphamind-api:ci)"
+          trap 'docker logs "$container_id"; docker rm -f "$container_id" >/dev/null 2>&1 || true' EXIT
+          python - <<'PY'
+          import json
+          import time
+          from urllib.error import URLError
+          from urllib.request import urlopen
+
+          deadline = time.monotonic() + 45
+          last_error = "container did not become ready"
+          while time.monotonic() < deadline:
+              try:
+                  with urlopen("http://127.0.0.1:8000/health", timeout=2) as response:
+                      payload = json.load(response)
+                      expected = {"status": "ok", "service": "alphamind-api"}
+                      if response.status != 200 or payload != expected:
+                          raise SystemExit(f"Unexpected health response: {response.status} {payload!r}")
+                      print("API container health smoke test passed.")
+                      break
+              except (URLError, TimeoutError, OSError) as exc:
+                  last_error = str(exc)
+                  time.sleep(1)
+          else:
+              raise SystemExit(f"API container did not become healthy within 45s: {last_error}")
+          PY
       - name: Build web image
         uses: docker/build-push-action@v6
         with:
