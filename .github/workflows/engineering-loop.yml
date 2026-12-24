@@ -114,19 +114,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cp engineering-loop-result.md /tmp/engineering-loop-summary.md 2>/dev/null || true
+          mkdir -p .engineering-loop-output
+          cp engineering-loop-result.md .engineering-loop-output/engineering-loop-summary.md 2>/dev/null || true
           rm -f engineering-loop-result.md .engineering-loop-context.md
           git add -N .
-          git diff --binary HEAD > /tmp/engineering-loop.patch
-          test -f /tmp/engineering-loop-summary.md || printf '%s\n' "No summary was emitted." > /tmp/engineering-loop-summary.md
+          git diff --binary HEAD > .engineering-loop-output/engineering-loop.patch
+          test -f .engineering-loop-output/engineering-loop-summary.md || printf '%s\\n' "No summary was emitted." > .engineering-loop-output/engineering-loop-summary.md
 
       - name: Upload proposed patch and run summary
         if: steps.secret-check.outputs.configured == 'true' && steps.run-gate.outputs.should_run == 'true' && steps.codex.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: alphamind-engineering-loop-output
-          path: |
-             .engineering-loop-output/
+          path: .engineering-loop-output/
           if-no-files-found: error
           retention-days: 3
 
@@ -161,7 +161,7 @@ jobs:
             echo "No repository changes proposed in this cycle."
             exit 0
           fi
-          git apply --binary /tmp/engineering-loop-output/engineering-loop.patch
+          git apply --binary .engineering-loop-output/engineering-loop.patch
           echo "has_changes=true" >> "$GITHUB_OUTPUT"
 
       - name: Open or update the engineering-loop pull request
