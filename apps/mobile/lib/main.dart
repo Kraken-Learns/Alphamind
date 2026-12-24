@@ -497,9 +497,11 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
               style: const TextStyle(fontWeight: FontWeight.bold))),
             TextButton(onPressed: () async {
               await _secureStorage.delete(key: _sessionKey);
-              if (mounted) setState(() {
-                _token = null; _accountEmail = null; _watchlist = []; _error = null;
-              });
+              if (mounted) {
+                setState(() {
+                  _token = null; _accountEmail = null; _watchlist = []; _error = null;
+                });
+              }
             }, child: const Text('Sign out')),
           ]),
           Row(children: [
@@ -634,39 +636,7 @@ class _BacktestPanelState extends State<_BacktestPanel> {
   Future<void> _runBacktest() async {
     final symbol = _ticker.text.trim().toUpperCase();
     final cost = double.tryParse(_cost.text.trim());
-    if (!RegExp(r'^[A-Z][A-Z0-9.-]{0,14}
-  final Signal signal;
-  final Color color;
-  const _SignalCard({required this.signal, required this.color});
-  @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.only(bottom: 12), color: _panel,
-    child: Padding(padding: const EdgeInsets.all(16), child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: Text(signal.ticker, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
-          Text(signal.direction.toUpperCase(), style: TextStyle(color: color, fontWeight: FontWeight.bold)),
-        ]),
-        const SizedBox(height: 4),
-        Text('${signal.company} · ${signal.market} · ${signal.horizon}',
-          style: const TextStyle(color: _muted, fontSize: 12)),
-        const SizedBox(height: 14),
-        Row(children: [
-          Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(value: (signal.score / 100).clamp(0, 1),
-              minHeight: 7, backgroundColor: Colors.white12, color: color))),
-          const SizedBox(width: 12),
-          Text('${signal.score}/100', style: const TextStyle(fontWeight: FontWeight.bold)),
-        ]),
-        const SizedBox(height: 10),
-        Text(signal.summary, style: const TextStyle(color: Colors.white70)),
-        const SizedBox(height: 8),
-        Text(signal.status, style: const TextStyle(color: Color(0xFFFFC66D), fontSize: 10, letterSpacing: 1.5)),
-      ],
-    )),
-  );
-}
-).hasMatch(symbol)) {
+    if (!RegExp(r'^[A-Z][A-Z0-9.-]{0,14}$').hasMatch(symbol)) {
       setState(() => _error = 'Enter a valid US ticker symbol.');
       return;
     }
