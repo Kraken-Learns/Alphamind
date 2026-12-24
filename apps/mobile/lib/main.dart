@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'config.dart';
 
@@ -163,13 +163,15 @@ class _LiveScannerPanelState extends State<_LiveScannerPanel> {
       if (response.statusCode != 200) throw Exception(body['detail'] ?? 'Scan failed (${response.statusCode})');
       final rows = (body['results'] as List? ?? [])
           .map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      if (mounted) setState(() {
+      if (mounted) {
+        setState(() {
         _results = rows;
         _failures = body['failures'] as List? ?? [];
         final firstData = rows.isNotEmpty ? rows.first['data'] : null;
         _retrievedAt = firstData is Map ? firstData['retrieved_at']?.toString() : null;
         if (rows.isEmpty) _error = 'No symbols could be analysed. Check the ticker symbols and data provider.';
-      });
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
