@@ -15,8 +15,8 @@ This is the execution backlog for taking AlphaMind from its current research pro
 | AI research coordinator/specialists | Partial | Optional lean/deep OpenAI interpretation; missing news/social/macro domains must abstain. |
 | Accounts, watchlists and research history | Partial | PostgreSQL-backed email/password accounts, per-user watchlists and bounded history; recovery, verification and abuse controls absent. |
 | Historical simulation | Prototype | SMA20/SMA50 long/flat simulation; no point-in-time guarantees, corporate-action treatment, robust slippage, walk-forward or out-of-sample evidence. |
-| CI | Partial | Main CI is green on `cd23c23` (run #173, https://github.com/Kraken-Learns/Alphamind/actions/runs/51591390693); all five jobs passed after PR #14 merged. Flutter lockfile enforcement and OSV scanning were added by PR #11 (exact-head run #156, https://github.com/Kraken-Learns/Alphamind/actions/runs/51586040870), merged as `1f19091`. Python dependency audit, Gitleaks, API health and web homepage/API-proxy smoke tests remain in CI. Owner-side branch protection remains open. |
-| Production persistence | Partial | Railway Postgres with persistent volume is documented. Alembic tooling and ORM metadata integration are scaffolded (this task); no baseline revision, schema inspection, migration execution or restore drill has occurred. |
+| CI | Partial | Main CI is green on `47ff400` (run #187, https://github.com/Kraken-Learns/Alphamind/actions/runs/51615024165); all five jobs passed after PR #20 merged. PR #20 adds a credential-free schedule heartbeat and standard five-minute cron, but actual scheduled delivery remains unverified. Flutter lockfile enforcement and OSV scanning remain in CI. Owner-side branch protection remains open. |
+| Production persistence | Partial | Railway Postgres with persistent volume is documented; versioned migrations and restore drills absent. |
 | Subscription SaaS | Not implemented | No server-side entitlements, billing lifecycle or webhook verification. |
 | Portfolio analytics/risk | Not implemented | No portfolio-level exposure, concentration, liquidity or drawdown service. |
 | Operations/security/compliance | Not ready | No full observability/SLO, incident process, security review or public-launch approval. |
@@ -36,7 +36,7 @@ AlphaMind is a US and UK equities research and portfolio intelligence product, n
 - [x] Add Python dependency vulnerability scanning (`pip-audit`) and repository secret scanning (Gitleaks); exact-head PR #10 CI run passed (https://github.com/Kraken-Learns/Alphamind/actions/runs/51580873633). Initial scan found vulnerable pytest 8.4.2 (PYSEC-2026-1845); pytest is now dev-only with patched minimum 9.0.3.
 - [x] Add a web-container homepage and web-to-API proxy smoke test; exact-head PR #10 CI run passed (https://github.com/Kraken-Learns/Alphamind/actions/runs/51580873633).
 - [x] Commit the Flutter dependency lockfile, enforce it in CI and scan the resolved lockfile with OSV; exact-head PR #11 CI run #156 passed (https://github.com/Kraken-Learns/Alphamind/actions/runs/51586040870); merged as `1f19091`.
-- [x] Verify post-merge `main` CI after guarded engineering-loop workflow addition; commit `cd23c23` (run #173, https://github.com/Kraken-Learns/Alphamind/actions/runs/51591390693), all five jobs passed.
+- [x] Verify post-merge `main` CI after schedule-heartbeat change; commit `47ff400` (run #187, https://github.com/Kraken-Learns/Alphamind/actions/runs/51615024165), all five jobs passed.
 - [ ] Define required checks and branch protection; no repository rulesets are configured, and the connected GitHub integration cannot read classic branch-protection settings (403). Owner must configure/verify the `backend`, `flutter`, `docker` and `security` checks; never bypass required reviews or checks.
 
 Acceptance: every required CI job passes on the exact release commit; reproducible build artifacts and scan results are retained.
@@ -44,7 +44,7 @@ Acceptance: every required CI job passes on the exact release commit; reproducib
 ### P1 — Account security and abuse controls
 - [ ] Email verification with expiring, single-use, hashed verification tokens.
 - [ ] Password reset with single-use, short-lived tokens; never disclose whether an email is registered.
-- [~] Login attempts are atomically rate-limited per normalized account identifier in shared PostgreSQL/SQLite persistence. Registration requests now have a shared fixed-window limit keyed by the ASGI peer address (PR #18, merged); forwarded headers are not trusted, so trusted-proxy-aware client-IP attribution remains open.
+- [~] Login attempts are atomically rate-limited per normalized account identifier in shared PostgreSQL/SQLite persistence. Registration requests now have a shared fixed-window limit keyed by the ASGI peer address (PR #18); forwarded headers are not trusted, so trusted-proxy-aware client-IP attribution remains open.
 - [~] Access JWTs now require explicit type, issuer, audience, issued-at, expiry and session ID claims; persistent server-side sessions support immediate logout/revocation. PR #12 adds authenticated session listing/revocation API endpoints with account isolation tests; refresh-token rotation and client session-management UI remain open.
 - [ ] Security audit events for authentication, account changes and sensitive data access; redact credentials and tokens.
 - [ ] Account export/deletion and retention policy, including research history.
@@ -61,8 +61,8 @@ Acceptance: automated tests cover token expiry/replay, verification/reset lifecy
 Acceptance: quota enforcement remains correct across concurrent requests, restarts and multiple API replicas; cost/usage reports reconcile with provider data.
 
 ### P3 — Database lifecycle and recovery
-- [~] Add Alembic tooling and SQLAlchemy metadata integration (this task); initial baseline revision and production adoption remain blocked on schema inspection/reconciliation and an owner-approved recovery plan.
-- [ ] Reconcile the deployed database schema with the ORM account schema; do not run generated SQL blindly against production.
+- [ ] Introduce Alembic (or an equivalent versioned migration system) for the live SQLAlchemy schema.
+- [ ] Reconcile the existing ORM account schema with the future SQL schema; do not run the draft SQL blindly against production.
 - [ ] Add automated encrypted backups, retention and access controls.
 - [ ] Document and rehearse point-in-time restore into an isolated environment.
 - [ ] Add migration rollback/forward-repair procedures and schema compatibility checks.
@@ -138,13 +138,13 @@ Acceptance: release candidate passes accessibility, E2E, device, security and op
 - Legal, privacy, tax, regulatory and app-store review.
 - Human approval of production deployment and release.
 
-## Eight-minute engineering automation (enabled; scheduled trigger not yet verified)
+## Five-minute engineering automation (enabled; scheduled trigger awaiting verification)
 
-- `.github/workflows/engineering-loop.yml` defines a GitHub Actions cron trigger (`3,11,19,27,35,43,51,59 * * * *`) using the official OpenAI Codex GitHub Action.
-- The eight-minute cadence is deliberately offset from the hour to leave more room for CI checks to finish between scheduled starts. The workflow is enabled on `main`; the manual dispatch run #51598383902 succeeded, but no `schedule`-event run was present in the repository's recent Actions history at 2026-12-24 14:31 UTC. Treat actual scheduled execution and secret configuration as unverified until a scheduled run completes. A concurrency group prevents overlapping loops; runs coalesce when a prior run is still active. The model call is skipped while any PR is open, avoiding duplicate work and repeated API spend. Each active cycle selects at most one bounded task and opens a draft PR; it never merges or deploys.
+- `.github/workflows/engineering-loop.yml` defines a GitHub Actions cron trigger (`*/5 * * * *`) using the official OpenAI Codex GitHub Action, plus a credential-free schedule-heartbeat job.
+- The workflow is enabled on `main`; manual dispatch run #51598383902 succeeded and confirmed `OPENAI_API_KEY` is configured, but no `schedule`-event run was present in Actions history at 2026-12-24 15:43 UTC. The cron has been simplified to the conventional five-minute expression and a credential-free heartbeat job now records each delivered schedule event independently of the agent gate. Treat scheduled execution as unverified until a real `schedule`-event run appears. A concurrency group prevents overlapping loops; runs coalesce when a prior run is still active. The model call is skipped while any PR is open, avoiding duplicate work and repeated API spend. Each active cycle selects at most one bounded task and opens a draft PR; it never merges or deploys.
 - The model job has read-only GitHub permissions and a workspace-only Codex profile. A separate job applies the generated patch and creates the draft PR. CI can be dispatched against the exact automation branch after `workflow_dispatch` is enabled on the CI workflow.
 - Activation requires the repository Actions secret `OPENAI_API_KEY` and the repository setting that permits GitHub Actions to create pull requests. The initial setup PR itself may require a manual CI run because `GITHUB_TOKEN` does not trigger other workflows on PR creation; subsequent automation PRs request CI with `workflow_dispatch`.
-- GitHub scheduled workflows are best-effort and may be delayed; eight minutes is the requested trigger interval, not a guaranteed completion interval.
+- GitHub scheduled workflows are best-effort and may be delayed; five minutes is the requested trigger interval, not a guaranteed completion interval. The heartbeat provides observable proof of scheduler delivery, but cannot force GitHub to dispatch a disabled or delayed schedule.
 
 ## Execution rules
 1. Work one bounded milestone at a time on an isolated branch.
