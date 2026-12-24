@@ -9,6 +9,7 @@ from backend.app.backtest import run_sma_backtest
 from backend.app.engineering_swarm import run_engineering_review
 from backend.app.config import settings
 from backend.app.usage_budget import reserve_ai_call, AIBudgetExceeded
+from backend.app.scanner import DEFAULT_US_UNIVERSE, normalise_tickers, rank_scan_results
 
 app = FastAPI(title="AlphaMind API", version="0.3.0", description="Research-only US equities intelligence API. Demo signals are synthetic; live analysis requires a configured licensed data provider.")
 app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()], allow_origin_regex=r"^https?://(localhost|127.0.0.1)(:\d+)?$", allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
@@ -20,6 +21,50 @@ def health():
 @app.get("/api/v1/signals")
 def signals():
     return {"mode": "demo", "signals": demo_signals()}
+
+@app.get("/api/v1/market/universe")
+def market_universe():
+    return {
+        "market": "US",
+        "universe": DEFAULT_US_UNIVERSE,
+        "count": len(DEFAULT_US_UNIVERSE),
+        "note": "Starter scan universe, not a recommendation or a comprehensive market listing.",
+    }
+
+@app.get("/api/v1/market/scan")
+async def market_scan(
+    tickers: str = Query(default=",".join(DEFAULT_US_UNIVERSE), description="Comma-separated US ticker symbols; maximum 10."),
+    horizon: str = Query(default="swing", pattern="^(intraday|swing)$"),
+):
+    try:
+        symbols = normalise_tickers(tickers)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    analyses = []
+    failures = []
+    # Deliberately sequential: keeps provider request bursts bounded on the starter plan.
+    for symbol in symbols:
+        try:
+            data = await fetch_bars(symbol, "US", horizon)
+            analyses.append(analyse_bars(data, horizon))
+        except MarketDataUnavailable as exc:
+            failures.append({"ticker": symbol, "error": str(exc)})
+        except Exception as exc:
+            failures.append({"ticker": symbol, "error": f"Analysis failed: {type(exc).__name__}"})
+
+    ranked = rank_scan_results(analyses)
+    return {
+        "market": "US",
+        "horizon": horizon,
+        "requested": len(symbols),
+        "analysed": len(ranked),
+        "failed": len(failures),
+        "status": "ok" if not failures else "partial" if ranked else "unavailable",
+        "ranking_method": "absolute distance from neutral heuristic score; not predictive confidence",
+        "results": ranked,
+        "failures": failures,
+    }
 
 @app.get("/api/v1/market/{ticker}/analysis")
 async def market_analysis(ticker: str, market: str = Query(default="US", pattern="^US$"), horizon: str = Query(default="swing", pattern="^(intraday|swing)$")):
