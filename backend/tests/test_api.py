@@ -84,3 +84,27 @@ def test_invalid_tickers_are_rejected_before_provider_access(monkeypatch):
     assert analysis.status_code == 422
     assert backtest.status_code == 422
     assert "valid US symbol" in analysis.json()["detail"]
+
+
+def test_fundamentals_endpoint_uses_provider_result(monkeypatch):
+    import backend.app.main as main
+
+    async def fake_fundamentals(ticker):
+        return {"ticker": ticker, "provider": "Twelve Data", "status": "provider_data"}
+
+    monkeypatch.setattr(main, "fetch_fundamentals", fake_fundamentals)
+    response = client.get("/api/v1/market/AAPL/fundamentals")
+    assert response.status_code == 200
+    assert response.json()["ticker"] == "AAPL"
+    assert response.json()["provider"] == "Twelve Data"
+
+
+def test_fundamentals_endpoint_rejects_invalid_ticker(monkeypatch):
+    import backend.app.main as main
+
+    async def fake_fundamentals(ticker):
+        raise ValueError("Ticker must be a valid US symbol")
+
+    monkeypatch.setattr(main, "fetch_fundamentals", fake_fundamentals)
+    response = client.get("/api/v1/market/BAD%21/fundamentals")
+    assert response.status_code == 422
