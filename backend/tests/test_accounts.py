@@ -230,8 +230,11 @@ def test_account_sessions_can_be_listed_and_revoked_without_cross_account_access
 
     # An account cannot revoke another account's session, and the response
     # does not disclose whether the supplied session ID exists.
+    second_sessions = client.get("/api/v1/auth/sessions", headers=second_headers)
+    assert second_sessions.status_code == 200
+    foreign_session_id = second_sessions.json()[0]["session_id"]
     assert client.delete(
-        f"/api/v1/auth/sessions/{second.json()['user']['id']}", headers=first_headers,
+        f"/api/v1/auth/sessions/{foreign_session_id}", headers=first_headers,
     ).status_code == 204
     assert client.get("/api/v1/auth/me", headers=second_headers).status_code == 200
 
