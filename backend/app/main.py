@@ -11,7 +11,7 @@ from backend.app.config import settings
 from backend.app.usage_budget import reserve_ai_call, AIBudgetExceeded
 
 app = FastAPI(title="AlphaMind API", version="0.3.0", description="Research-only market intelligence API. Demo signals are synthetic; live analysis requires a configured licensed data provider.")
-app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()], allow_origin_regex=r"^https?://(localhost|127.0.0.1)(:\\d+)?$", allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
+app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()], allow_origin_regex=r"^https?://(localhost|127.0.0.1)(:\d+)?$", allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
 
 @app.get("/health")
 def health():
