@@ -21,6 +21,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
+      checks: read
       actions: read
     outputs:
       has_key: ${{ steps.secret-check.outputs.configured }}
