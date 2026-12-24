@@ -138,13 +138,13 @@ Acceptance: release candidate passes accessibility, E2E, device, security and op
 - Legal, privacy, tax, regulatory and app-store review.
 - Human approval of production deployment and release.
 
-## Eight-minute engineering automation (enabled; scheduled trigger not yet verified)
+## Five-minute engineering automation (enabled; scheduled trigger awaiting verification)
 
-- `.github/workflows/engineering-loop.yml` defines a GitHub Actions cron trigger (`3,11,19,27,35,43,51,59 * * * *`) using the official OpenAI Codex GitHub Action.
-- The eight-minute cadence is deliberately offset from the hour to leave more room for CI checks to finish between scheduled starts. The workflow is enabled on `main`; the manual dispatch run #51598383902 succeeded, but no `schedule`-event run was present in the repository's recent Actions history at 2026-12-24 14:31 UTC. Treat actual scheduled execution and secret configuration as unverified until a scheduled run completes. A concurrency group prevents overlapping loops; runs coalesce when a prior run is still active. The model call is skipped while any PR is open, avoiding duplicate work and repeated API spend. Each active cycle selects at most one bounded task and opens a draft PR; it never merges or deploys.
+- `.github/workflows/engineering-loop.yml` defines a GitHub Actions cron trigger (`*/5 * * * *`) using the official OpenAI Codex GitHub Action, plus a credential-free schedule-heartbeat job.
+- The workflow is enabled on `main`; manual dispatch run #51598383902 succeeded and confirmed `OPENAI_API_KEY` is configured, but no `schedule`-event run was present in Actions history at 2026-12-24 14:57 UTC. The cron has been simplified to the conventional five-minute expression and a credential-free heartbeat job now records each delivered schedule event independently of the agent gate. Treat scheduled execution as unverified until a real `schedule`-event run appears. A concurrency group prevents overlapping loops; runs coalesce when a prior run is still active. The model call is skipped while any PR is open, avoiding duplicate work and repeated API spend. Each active cycle selects at most one bounded task and opens a draft PR; it never merges or deploys.
 - The model job has read-only GitHub permissions and a workspace-only Codex profile. A separate job applies the generated patch and creates the draft PR. CI can be dispatched against the exact automation branch after `workflow_dispatch` is enabled on the CI workflow.
 - Activation requires the repository Actions secret `OPENAI_API_KEY` and the repository setting that permits GitHub Actions to create pull requests. The initial setup PR itself may require a manual CI run because `GITHUB_TOKEN` does not trigger other workflows on PR creation; subsequent automation PRs request CI with `workflow_dispatch`.
-- GitHub scheduled workflows are best-effort and may be delayed; eight minutes is the requested trigger interval, not a guaranteed completion interval.
+- GitHub scheduled workflows are best-effort and may be delayed; five minutes is the requested trigger interval, not a guaranteed completion interval. The heartbeat provides observable proof of scheduler delivery, but cannot force GitHub to dispatch a disabled or delayed schedule.
 
 ## Execution rules
 1. Work one bounded milestone at a time on an isolated branch.
