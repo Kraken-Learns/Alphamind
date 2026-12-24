@@ -1,63 +1,57 @@
 # AlphaMind
 
-AI-assisted market intelligence for US and UK equities. Initial scope: intraday and 1–10 day swing research, with bullish, bearish and neutral/abstain outcomes.
+AI-assisted market intelligence for US and UK equities: intraday and 1–10 day swing research, bullish/bearish/neutral outcomes. Research only; no broker execution.
 
-## Current implementation
+## Lean MVP architecture
 
 - Flutter client foundation for Android, iOS and Web.
-- FastAPI backend with health, demo-signal, live technical-analysis and AI research endpoints.
-- Twelve Data OHLCV adapter for US and London Stock Exchange instruments.
-- Transparent deterministic technical heuristic: SMA20, SMA50, RSI14 and latest-bar momentum.
-- OpenAI Agents SDK market swarm: seven independent analysts run concurrently, followed by signal synthesis and coordinator QA.
-- OpenAI Agents SDK engineering swarm: five independent product, architecture, implementation, QA and security reviews run concurrently, followed by a ranked proposal.
-- PostgreSQL schema for users, subscriptions, assets, sources, signals, evidence, evaluations, agent runs and improvement proposals.
-- GitHub Actions backend test workflow.
+- FastAPI API; deterministic Python technical analysis is the default and requires no LLM call.
+- Optional OpenAI interpretation: one AI call by default (depth="lean"). Explicit depth="deep" retains the seven-specialist market swarm and multi-pass synthesis.
+- Engineering review defaults to one coordinator call; depth="deep" opts into five parallel reviewers plus coordinator.
+- Twelve Data OHLCV adapter for US and LSE symbols, with bounded in-process caching (60 seconds intraday, 15 minutes swing by default).
+- Deterministic SMA20, SMA50, RSI14 and momentum indicators. Alignment score is a heuristic, not a probability.
+- Daily AI request guard defaults to 100 calls per UTC day. Configure AI_DAILY_CALL_LIMIT; zero blocks AI requests.
+- PostgreSQL, Redis, persistent agent workers and scheduled jobs are deferred until authentication, billing, durable history or queue workloads require them.
+- GitHub Actions backend tests and Flutter checks.
 
 ## Local development
 
-1. Copy `.env.example` to `.env`.
-2. Add `TWELVEDATA_API_KEY` for live OHLCV analysis. Add `OPENAI_API_KEY` for LLM research.
-3. Run `docker compose up --build`.
-4. API health: http://localhost:8000/health
-5. API docs: http://localhost:8000/docs
+1. Copy .env.example to .env.
+2. Add TWELVEDATA_API_KEY for live OHLCV. Add OPENAI_API_KEY only for AI research/review.
+3. Run docker compose up --build (API only).
+4. API health: http://localhost:8000/health; docs: http://localhost:8000/docs.
 
-#
-### Run the Flutter client
+Run Flutter from apps/mobile: flutter pub get, then flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000. Android emulator: http://10.0.2.2:8000.
 
-```bash
-cd apps/mobile
-flutter create . --platforms=android,ios
-flutter pub get
-flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
-```
+## API
 
-For an Android emulator, use `--dart-define=API_BASE_URL=http://10.0.2.2:8000`. For a physical device, use the development machine's LAN address and ensure the API CORS policy is configured for the client origin.
+- GET /api/v1/signals — synthetic fixtures only, explicitly labelled DEMO.
+- GET /api/v1/market/AAPL/analysis?market=US&horizon=swing — deterministic provider-backed analysis, no AI call.
+- GET /api/v1/market/VOD/analysis?market=UK&horizon=swing — LSE analysis; provider symbol mapping/entitlement may vary.
+- GET /api/v1/market/AAPL/backtest?market=US&horizon=swing&cost_bps=5 — historical SMA20/SMA50 long/flat simulation.
+- POST /api/v1/research — AI interpretation; defaults to one-call lean mode. Set depth to deep for the specialist swarm.
+- POST /api/v1/engineering/review — proposal-only review; defaults to one call. Set depth to deep for five independent reviewers.
 
-## API examples
+## Cost envelope and limits
 
-- `GET /api/v1/signals` — synthetic fixtures only; response mode and each record are labelled DEMO.
-- `GET /api/v1/market/AAPL/analysis?market=US&horizon=swing` — provider-backed OHLCV analysis.
-- `GET /api/v1/market/VOD/analysis?market=UK&horizon=swing` — London Stock Exchange analysis (provider symbol mapping/entitlement may vary).
-- `GET /api/v1/market/AAPL/backtest?market=US&horizon=swing&cost_bps=5` — historical SMA20/SMA50 long/flat simulation against buy-and-hold, with configurable per-change costs.
-- `POST /api/v1/engineering/review` — run the parallel engineering swarm on supplied product/technical context; returns a proposal only.
-- `POST /api/v1/research` — OpenAI multi-agent research narrative. No external data is implicitly supplied to this endpoint.
+Target: **£100/month for hosting and AI**, excluding Twelve Data commercial market-data licensing, app-store fees, tax and developer time. This is a budget target, not a price guarantee. Use one small API instance, deterministic calculations for routine requests, cached OHLCV and deep agents only on explicit demand. Configure Railway/OpenAI billing alerts and review actual usage weekly.
 
-The live endpoint fails closed when the provider key is missing, the provider returns an error, or insufficient bars are available. It never substitutes demo fixtures.
+The in-process daily AI cap is a safety rail, not a monetary guarantee or per-user quota. It resets at UTC midnight and requires one API replica. Before scaling horizontally or opening public signup, implement shared per-account quotas and durable usage metering.
 
-## Signal methodology and limitations
+## Data and research limitations
 
-The initial score is a transparent indicator-alignment heuristic, not a trained model and not a probability of profit or price direction. It uses SMA20, SMA50 when enough history exists, RSI14 and latest-bar momentum. It does not yet include news, fundamentals, transaction costs, liquidity, corporate actions, event risk, walk-forward validation or calibrated confidence. Do not interpret it as a validated trading edge.
+Only OHLCV technical evidence is currently connected. News, social sentiment, company fundamentals and macro agents must abstain until real feeds are integrated. Never fabricate evidence. Twelve Data plans have entitlements and redistribution restrictions; confirm commercial display/redistribution rights and obtain the appropriate business plan before serving paying customers. This licensing cost may be outside the £100 infrastructure/AI target.
 
-Provider data may be delayed and is subject to plan-specific entitlements and redistribution restrictions. Confirm commercial rights before displaying or redistributing market data.
+The score is a transparent heuristic, not a trained model or probability of profit/direction. Backtests are simplified historical simulations and do not establish a trading edge.
 
-## Agent governance
+## Product and release governance
 
-Market specialists analyse only supplied evidence; they must identify missing information and cannot place trades. Engineering agents propose improvements and tests; they cannot self-approve, merge, deploy, access production secrets or promote models. Production releases and material model changes require human review.
+Subscription SaaS (free and premium) remains the product direction, but authentication, server-side subscription enforcement, billing, user/watchlist persistence, monitoring, mobile signing/store submission and production deployment remain outstanding. No broker integration or order execution. Engineering agents only propose; humans approve code merges, deployments and model promotions.
 
-## Not yet production-ready
+## Deployment
 
-Authentication, subscription enforcement, user/watchlist persistence, billing, comprehensive news/fundamental connectors, backtesting, monitoring, mobile release signing, store submission and production deployment remain future milestones.
+See docs/railway-deployment.md. Railway API and Flutter web services are separate. Keep one API replica while using process-local cache and AI metering. Provision database/Redis only when a feature demonstrably requires them.
 
 ## Disclaimer
 
-AlphaMind is a research and analytics tool, not a broker or personalised investment adviser. Data can be delayed or incomplete. Verify information independently and assess suitability before making decisions.
+AlphaMind is a research and analytics tool, not a broker or personalised investment adviser. Data can be delayed or incomplete. Verify information independently.
