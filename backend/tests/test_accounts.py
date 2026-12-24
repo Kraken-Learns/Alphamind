@@ -139,7 +139,7 @@ def test_login_is_rate_limited_across_requests(monkeypatch, tmp_path):
 
     blocked = client.post("/api/v1/auth/login", json={
         "email": "rate-limited@example.com",
-        "password": "a-very-long-test-password",
+        "password": "incorrect-password",
     })
     assert blocked.status_code == 429
     assert int(blocked.headers["retry-after"]) > 0
