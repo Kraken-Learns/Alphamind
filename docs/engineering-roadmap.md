@@ -44,7 +44,7 @@ Acceptance: every required CI job passes on the exact release commit; reproducib
 ### P1 — Account security and abuse controls
 - [ ] Email verification with expiring, single-use, hashed verification tokens.
 - [ ] Password reset with single-use, short-lived tokens; never disclose whether an email is registered.
-- [~] Login attempts are atomically rate-limited per normalized account identifier in shared PostgreSQL/SQLite persistence. Registration requests now have a shared fixed-window limit keyed by the ASGI peer address (PR #18); forwarded headers are not trusted, so trusted-proxy-aware client-IP attribution remains open.
+- [~] Login attempts are atomically rate-limited per normalized account identifier in shared PostgreSQL/SQLite persistence. Registration uses a shared fixed-window limit; forwarded client-IP attribution is enabled only when the immediate ASGI peer matches an explicitly configured `TRUSTED_PROXY_CIDRS` network. Tests cover untrusted peers, trusted proxy chains, malformed headers and invalid configuration. Deployment owners must configure the actual proxy CIDRs; an empty setting preserves peer-only attribution.
 - [~] Access JWTs now require explicit type, issuer, audience, issued-at, expiry and session ID claims; persistent server-side sessions support immediate logout/revocation. PR #12 adds authenticated session listing/revocation API endpoints with account isolation tests; refresh-token rotation and client session-management UI remain open.
 - [ ] Security audit events for authentication, account changes and sensitive data access; redact credentials and tokens.
 - [ ] Account export/deletion and retention policy, including research history.
