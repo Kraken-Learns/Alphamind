@@ -33,6 +33,8 @@ Run Flutter from apps/mobile: flutter pub get, then flutter run -d chrome --dart
 - POST /api/v1/auth/register and POST /api/v1/auth/login — email/password account creation and bearer-token login.
 - GET /api/v1/auth/me — current authenticated account.
 - GET /api/v1/watchlist — list the authenticated user's saved tickers.
+- GET /api/v1/research/history — list the authenticated user's most recent saved research runs (maximum 100 retained).
+- DELETE /api/v1/research/history/{id} — delete one of the authenticated user's saved research runs.
 - POST /api/v1/watchlist/{ticker} — add a ticker to the authenticated user's watchlist.
 - DELETE /api/v1/watchlist/{ticker} — remove a ticker from the authenticated user's watchlist.
 - POST /api/v1/research — optional AI interpretation; defaults to one-call lean mode.
@@ -52,7 +54,7 @@ The score is a transparent heuristic, not a trained model or probability of prof
 
 ## Product and release governance
 
-Subscription SaaS (free and premium) remains the product direction. Basic email/password authentication and per-user watchlists are implemented, but email verification, password reset, abuse/rate limiting, subscription enforcement, billing, durable signal history, monitoring, mobile signing/store submission and production launch checks remain outstanding. Configure a managed PostgreSQL DATABASE_URL and a random JWT_SECRET_KEY (at least 32 characters) before enabling accounts in Railway. Do not use ephemeral SQLite storage for production accounts.
+Subscription SaaS (free and premium) remains the product direction. Basic email/password authentication, per-user watchlists and private research history (for authenticated research runs; latest 100 retained per account) are implemented, but email verification, password reset, abuse/rate limiting, subscription enforcement, billing, durable signal history, monitoring, mobile signing/store submission and production launch checks remain outstanding. Configure a managed PostgreSQL DATABASE_URL and a random JWT_SECRET_KEY (at least 32 characters) before enabling accounts in Railway. Do not use ephemeral SQLite storage for production accounts.
 
 No broker integration or order execution. Engineering agents only propose; humans approve code merges, deployments and model promotions.
 
