@@ -26,8 +26,9 @@ This is the execution backlog for taking AlphaMind from its current research pro
 ### P0 — Establish release gates and CI evidence
 - [x] Backend test suite exists and runs in GitHub Actions.
 - [x] Flutter analysis, widget tests, web release build and Android debug build are configured in CI.
-- [ ] Verify the latest `main` CI run is complete and green; preserve the run URL and commit SHA in release notes.
+- [x] Verify latest `main` CI is complete and green (run [51565940316](https://github.com/Kraken-Learns/Alphamind/actions/runs/51565940316), commit `0e8117e6b6f50229c3d3fddf43624a5dfcfc91e3`).
 - [x] Add Docker build validation for API and web images (PR #3; CI run https://github.com/Kraken-Learns/Alphamind/actions/runs/51554352282).
+- [~] Add an API container startup/health smoke test to Docker CI (PR #6; awaiting exact-head CI).
 - [ ] Add dependency/security scanning, secret scanning and a minimal API/web smoke test.
 - [ ] Define required checks and branch protection; never bypass required reviews or checks.
 
