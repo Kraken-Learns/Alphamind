@@ -88,6 +88,8 @@ class _DashboardPageState extends State<DashboardPage> {
         const SizedBox(height: 16),
         const _LiveScannerPanel(),
         const SizedBox(height: 16),
+        const _AccountWatchlistPanel(),
+        const SizedBox(height: 16),
         const _MarketAnalysisPanel(),
         const SizedBox(height: 20),
         const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -299,6 +301,189 @@ class _ScanResultRow extends StatelessWidget {
 
   Widget _metric(String label, dynamic value) => Text('$label: ${value ?? '—'}',
     style: const TextStyle(color: Colors.white70, fontSize: 11));
+}
+
+
+class _AccountWatchlistPanel extends StatefulWidget {
+  const _AccountWatchlistPanel();
+  @override
+  State<_AccountWatchlistPanel> createState() => _AccountWatchlistPanelState();
+}
+
+class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _ticker = TextEditingController();
+  String? _token;
+  String? _accountEmail;
+  String? _error;
+  bool _registerMode = false;
+  bool _busy = false;
+  List<String> _watchlist = [];
+
+  Map<String, String> get _headers => {
+    'Authorization': 'Bearer $_token',
+    'Content-Type': 'application/json',
+  };
+
+  Future<void> _authenticate() async {
+    setState(() { _busy = true; _error = null; });
+    try {
+      final action = _registerMode ? 'register' : 'login';
+      final response = await http.post(
+        Uri.parse('${AppConfig.apiBaseUrl}/api/v1/auth/$action'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'email': _email.text.trim(), 'password': _password.text}),
+      ).timeout(const Duration(seconds: 20));
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(body['detail'] ?? 'Authentication failed');
+      }
+      if (!mounted) return;
+      setState(() {
+        _token = body['access_token'] as String;
+        _accountEmail = body['user']?['email']?.toString();
+      });
+      await _loadWatchlist();
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _loadWatchlist() async {
+    if (_token == null) return;
+    try {
+      final response = await http.get(
+        Uri.parse('${AppConfig.apiBaseUrl}/api/v1/watchlist'),
+        headers: _headers,
+      );
+      if (response.statusCode == 401) {
+        if (mounted) setState(() { _token = null; _accountEmail = null; _watchlist = []; });
+        return;
+      }
+      if (response.statusCode != 200) throw Exception('Watchlist unavailable (${response.statusCode})');
+      final rows = jsonDecode(response.body) as List;
+      if (mounted) setState(() => _watchlist = rows.map((e) => e['ticker'].toString()).toList());
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+
+  Future<void> _addTicker() async {
+    final symbol = _ticker.text.trim().toUpperCase();
+    if (symbol.isEmpty || _token == null) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      final response = await http.post(
+        Uri.parse('${AppConfig.apiBaseUrl}/api/v1/watchlist/$symbol'),
+        headers: _headers,
+      );
+      final body = response.body.isNotEmpty ? jsonDecode(response.body) : {};
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(body['detail'] ?? 'Could not save ticker');
+      }
+      _ticker.clear();
+      await _loadWatchlist();
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _removeTicker(String symbol) async {
+    try {
+      final response = await http.delete(
+        Uri.parse('${AppConfig.apiBaseUrl}/api/v1/watchlist/$symbol'),
+        headers: _headers,
+      );
+      if (response.statusCode != 204) throw Exception('Could not remove ticker');
+      await _loadWatchlist();
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    color: _panel,
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('YOUR ALPHAMIND ACCOUNT',
+          style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: _muted)),
+        const SizedBox(height: 8),
+        if (_token == null) ...[
+          Text(_registerMode ? 'Create your account' : 'Sign in to sync your watchlist',
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          TextField(controller: _email, keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder(), isDense: true)),
+          const SizedBox(height: 8),
+          TextField(controller: _password, obscureText: true,
+            decoration: InputDecoration(labelText: 'Password',
+              helperText: _registerMode ? 'Use at least 10 characters.' : null,
+              border: const OutlineInputBorder(), isDense: true)),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: FilledButton(
+              onPressed: _busy ? null : _authenticate,
+              child: Text(_busy ? 'Please wait…' : _registerMode ? 'Create account' : 'Sign in'))),
+            TextButton(onPressed: _busy ? null : () => setState(() {
+              _registerMode = !_registerMode; _error = null;
+            }), child: Text(_registerMode ? 'Sign in' : 'Register')),
+          ]),
+          const Text('Accounts require the app owner to configure PostgreSQL and a JWT secret on the API.',
+            style: TextStyle(color: Colors.white54, fontSize: 10)),
+        ] else ...[
+          Row(children: [
+            Expanded(child: Text(_accountEmail ?? 'Signed in',
+              style: const TextStyle(fontWeight: FontWeight.bold))),
+            TextButton(onPressed: () => setState(() {
+              _token = null; _accountEmail = null; _watchlist = [];
+            }), child: const Text('Sign out')),
+          ]),
+          Row(children: [
+            Expanded(child: TextField(controller: _ticker,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(labelText: 'Add US ticker',
+                hintText: 'NVDA', border: OutlineInputBorder(), isDense: true))),
+            const SizedBox(width: 8),
+            FilledButton(onPressed: _busy ? null : _addTicker, child: const Text('Add')),
+          ]),
+          const SizedBox(height: 8),
+          if (_watchlist.isEmpty)
+            const Text('Your watchlist is empty. Add a ticker to get started.',
+              style: TextStyle(color: _muted, fontSize: 12)),
+          ..._watchlist.map((symbol) => ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.bookmark, color: _mint, size: 18),
+            title: Text(symbol),
+            trailing: IconButton(
+              tooltip: 'Remove $symbol',
+              onPressed: () => _removeTicker(symbol),
+              icon: const Icon(Icons.close, size: 18),
+            ),
+          )),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(_error!, style: const TextStyle(color: Color(0xFFFF9999), fontSize: 11)),
+        ],
+      ]),
+    ),
+  );
 }
 
 class _MarketAnalysisPanel extends StatefulWidget {
