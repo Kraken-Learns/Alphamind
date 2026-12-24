@@ -96,12 +96,12 @@ jobs:
             backend/requirements-dev.txt
 
       - name: Install backend test dependencies
-        if: steps.secret-check.outputs.configured == 'true'
+        if: steps.secret-check.outputs.configured == 'true' && steps.run-gate.outputs.should_run == 'true'
         run: python -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt
 
       - name: Run one bounded engineering increment
         id: codex
-        if: steps.secret-check.outputs.configured == 'true'
+        if: steps.secret-check.outputs.configured == 'true' && steps.run-gate.outputs.should_run == 'true'
         uses: openai/codex-action@v1
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
@@ -121,7 +121,7 @@ jobs:
           test -f /tmp/engineering-loop-summary.md || printf '%s\n' "No summary was emitted." > /tmp/engineering-loop-summary.md
 
       - name: Upload proposed patch and run summary
-        if: steps.secret-check.outputs.configured == 'true' && steps.codex.outcome == 'success'
+        if: steps.secret-check.outputs.configured == 'true' && steps.run-gate.outputs.should_run == 'true' && steps.codex.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: alphamind-engineering-loop-output
