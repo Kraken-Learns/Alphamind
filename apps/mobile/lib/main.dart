@@ -416,7 +416,7 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
       );
       if (response.statusCode == 401) {
         await _secureStorage.delete(key: _sessionKey);
-        if (mounted) setState(() { _token = null; _accountEmail = null; _watchlist = []; });
+        if (mounted) setState(() { _token = null; _accountEmail = null; _watchlist = []; _researchHistory = []; _latestResearch = null; });
         return;
       }
       if (response.statusCode != 200) throw Exception('Watchlist unavailable (${response.statusCode})');
@@ -563,6 +563,8 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
     _email.dispose();
     _password.dispose();
     _ticker.dispose();
+    _researchTicker.dispose();
+    _researchQuestion.dispose();
     super.dispose();
   }
 
@@ -605,7 +607,7 @@ class _AccountWatchlistPanelState extends State<_AccountWatchlistPanel> {
               await _secureStorage.delete(key: _sessionKey);
               if (mounted) {
                 setState(() {
-                  _token = null; _accountEmail = null; _watchlist = []; _researchHistory = []; _error = null;
+                  _token = null; _accountEmail = null; _watchlist = []; _researchHistory = []; _latestResearch = null; _error = null;
                 });
               }
             }, child: const Text('Sign out')),
