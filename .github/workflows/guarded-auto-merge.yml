@@ -31,7 +31,6 @@ jobs:
       contents: write
       pull-requests: write
       checks: read
-      administration: read
     steps:
       - name: Evaluate and merge only eligible pull requests
         env:
@@ -40,6 +39,7 @@ jobs:
           EVENT_PR_NUMBER: ${{ github.event.pull_request.number || '' }}
           WORKFLOW_HEAD_SHA: ${{ github.event.workflow_run.head_sha || '' }}
           REPOSITORY: ${{ github.repository }}
+          PROTECTION_ACK: ${{ vars.ALPHAMIND_AUTOMERGE_PROTECTION_ACK || '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -107,22 +107,11 @@ jobs:
               continue
             fi
 
-            # Fail closed until the owner has enabled branch protection and made
-            # all five CI checks required. This workflow must never substitute for
-            # repository-level protection or the owner's deferred setup decision.
-            protection="$(gh api "repos/$REPOSITORY/branches/main/protection" 2>/dev/null)" || {
-              echo "Branch protection is unavailable or disabled; skipping auto-merge."
-              continue
-            }
-            if ! jq -e '
-              .required_status_checks.strict == true
-              and .required_pull_request_reviews.required_approving_review_count >= 1
-              and .required_pull_request_reviews.dismiss_stale_reviews == true
-              and ([.required_status_checks.contexts[]] | contains([
-                "backend", "flutter", "docker", "security", "flutter-security / osv-scan"
-              ]))
-            ' <<<"$protection" >/dev/null; then
-              echo "Branch protection does not require strict up-to-date status checks for all five CI jobs; skipping."
+            # Branch protection is owner-controlled. Do not enable native auto-merge
+            # until the owner confirms that strict required checks and independent
+            # approvals have been configured in GitHub Settings.
+            if [[ "$PROTECTION_ACK" != "true" ]]; then
+              echo "ALPHAMIND_AUTOMERGE_PROTECTION_ACK is not true; branch-protection setup is still owner-deferred."
               continue
             fi
 
@@ -217,12 +206,12 @@ jobs:
             fi
 
             echo "All guarded auto-merge conditions passed for PR #$pr_number at $head_sha."
-            # The REST merge endpoint's sha parameter prevents merging a head that
-            # changed after the checks/review were evaluated. GitHub branch rules,
-            # if configured, remain enforced by GitHub; this token has no bypass.
-            if merge_result="$(gh api --method PUT "repos/$REPOSITORY/pulls/$pr_number/merge" -f sha="$head_sha" -f merge_method=squash 2>&1)"; then
-              echo "Merged PR #$pr_number: $merge_result"
+            # Enable GitHub's native auto-merge only after all explicit gates pass.
+            # GitHub then waits for the repository's configured branch-protection
+            # requirements. No direct merge endpoint or bypass is used.
+            if merge_result="$(gh pr merge "$pr_number" --repo "$REPOSITORY" --auto --squash 2>&1)"; then
+              echo "Enabled GitHub auto-merge for PR #$pr_number: $merge_result"
             else
-              echo "GitHub refused the merge for PR #$pr_number; leaving it open: $merge_result"
+              echo "GitHub did not enable auto-merge for PR #$pr_number; leaving it open: $merge_result"
             fi
           done <<<"$candidates"
