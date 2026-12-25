@@ -90,7 +90,7 @@ jobs:
               re.compile(r"^\.github/codex/"),
               re.compile(r"^\.github/workflows/(ci|engineering-loop)\.yml$"),
               re.compile(r"^backend/(alembic|migrations)/"),
-              re.compile(r"(^|/)(auth|billing|payments|infra|deployment|migrations)(/|$)", re.I),
+              re.compile(r"(^|/)(auth|security|billing|payments|infra|deployment|migrations)(/|\\.|$)", re.I),
               re.compile(r"^docs/(railway-deployment|agent-governance)\.md$"),
               re.compile(r"(^|/)(secrets?|credentials?)(/|$)", re.I),
           ]
