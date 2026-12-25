@@ -1,0 +1,217 @@
+name: Guarded pull request auto-merge
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  pull_request_review:
+    types: [submitted]
+  pull_request_review_comment:
+    types: [created, edited, deleted]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+# Serialize evaluations so two events cannot race to merge the same PR.
+concurrency:
+  group: alphamind-guarded-auto-merge
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  guarded-auto-merge:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+    steps:
+      - name: Evaluate and merge only eligible pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          EVENT_PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          WORKFLOW_HEAD_SHA: ${{ github.event.workflow_run.head_sha || '' }}
+          REPOSITORY: ${{ github.repository }}
+          PROTECTION_ACK: ${{ vars.ALPHAMIND_AUTOMERGE_PROTECTION_ACK || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" || "$GITHUB_EVENT_NAME" == "pull_request_review" || "$GITHUB_EVENT_NAME" == "pull_request_review_comment" ]]; then
+            candidates="$EVENT_PR_NUMBER"
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            candidates="$(gh api "repos/$REPOSITORY/commits/$WORKFLOW_HEAD_SHA/pulls" --jq '.[].number')"
+          else
+            candidates="$(gh pr list --repo "$REPOSITORY" --state open --limit 100 --json number --jq '.[].number')"
+          fi
+
+          if [[ -z "$candidates" ]]; then
+            echo "No candidate pull requests."
+            exit 0
+          fi
+
+          while IFS= read -r pr_number; do
+            [[ -n "$pr_number" ]] || continue
+            echo "Evaluating PR #$pr_number"
+
+            pr="$(gh api "repos/$REPOSITORY/pulls/$pr_number")"
+            state="$(jq -r '.state' <<<"$pr")"
+            draft="$(jq -r '.draft' <<<"$pr")"
+            author="$(jq -r '.user.login' <<<"$pr")"
+            head_repo="$(jq -r '.head.repo.full_name // ""' <<<"$pr")"
+            head_sha="$(jq -r '.head.sha' <<<"$pr")"
+            base_ref="$(jq -r '.base.ref' <<<"$pr")"
+            base_sha="$(jq -r '.base.sha' <<<"$pr")"
+
+            if [[ "$state" != "open" || "$draft" == "true" || "$head_repo" != "$REPOSITORY" || "$base_ref" != "main" ]]; then
+              echo "PR #$pr_number is closed, draft, from a fork, or not targeting main; skipping."
+              continue
+            fi
+
+            if jq -e '.labels[]? | select(.name == "manual-merge")' <<<"$pr" >/dev/null; then
+              echo "PR #$pr_number has the manual-merge label; skipping."
+              continue
+            fi
+
+            # Never auto-merge owner-sensitive operational, security, migration,
+            # billing, or deployment changes. These require a separate human gate.
+            gh api --paginate "repos/$REPOSITORY/pulls/$pr_number/files" --jq '.[].filename' > "/tmp/pr-$pr_number-files.txt"
+            if python - "/tmp/pr-$pr_number-files.txt" <<'PY'
+          import re
+          import sys
+
+          blocked = [
+              re.compile(r"^\.github/codex/"),
+              re.compile(r"^\.github/workflows/(ci|engineering-loop|guarded-auto-merge)\.yml$"),
+              re.compile(r"^backend/(alembic|migrations)/"),
+              re.compile(r"(^|/)(auth|security|billing|payments|infra|deployment|migrations)(/|\.|$)", re.I),
+              re.compile(r"^docs/(railway-deployment|agent-governance)\.md$"),
+              re.compile(r"(^|/)(secrets?|credentials?)(/|$)", re.I),
+          ]
+          paths = [line.strip() for line in open(sys.argv[1], encoding="utf-8") if line.strip()]
+          sensitive = [path for path in paths if any(pattern.search(path) for pattern in blocked)]
+          if sensitive:
+              print("Manual review required for sensitive paths: " + ", ".join(sensitive))
+              sys.exit(0)
+          sys.exit(1)
+          PY
+            then
+              echo "PR #$pr_number touches an owner-sensitive path; skipping."
+              continue
+            fi
+
+            # Branch protection is owner-controlled. Do not enable native auto-merge
+            # until the owner confirms that strict required checks and independent
+            # approvals have been configured in GitHub Settings.
+            if [[ "$PROTECTION_ACK" != "true" ]]; then
+              echo "ALPHAMIND_AUTOMERGE_PROTECTION_ACK is not true; branch-protection setup is still owner-deferred."
+              continue
+            fi
+
+            main_sha="$(gh api "repos/$REPOSITORY/commits/main" --jq '.sha')"
+            if [[ "$base_sha" != "$main_sha" ]]; then
+              echo "PR #$pr_number base is not current main; update/rebase and rerun checks first."
+              continue
+            fi
+
+            state_json="$(gh pr view "$pr_number" --repo "$REPOSITORY" --json isDraft,mergeable,mergeStateStatus,headRefOid,baseRefOid)"
+            if [[ "$(jq -r '.isDraft' <<<"$state_json")" != "false" ||
+                  "$(jq -r '.mergeable' <<<"$state_json")" != "MERGEABLE" ||
+                  "$(jq -r '.mergeStateStatus' <<<"$state_json")" != "CLEAN" ||
+                  "$(jq -r '.headRefOid' <<<"$state_json")" != "$head_sha" ||
+                  "$(jq -r '.baseRefOid' <<<"$state_json")" != "$main_sha" ]]; then
+              echo "PR #$pr_number is not clean, mergeable, and up to date; skipping."
+              continue
+            fi
+
+            gh api --paginate "repos/$REPOSITORY/commits/$head_sha/check-runs" --jq '.check_runs[]' > "/tmp/pr-$pr_number-checks.ndjson"
+            if ! python - "$head_sha" "/tmp/pr-$pr_number-checks.ndjson" <<'PY'
+          import json
+          import sys
+
+          head_sha, filename = sys.argv[1:]
+          required = {"backend", "flutter", "docker", "security", "flutter-security / osv-scan"}
+          checks = [json.loads(line) for line in open(filename, encoding="utf-8") if line.strip()]
+          for name in sorted(required):
+              candidates = [c for c in checks if c.get("name") == name and c.get("head_sha") == head_sha]
+              if not candidates:
+                  print(f"Missing exact-head check: {name}")
+                  sys.exit(1)
+              latest = max(candidates, key=lambda c: c.get("completed_at") or c.get("started_at") or "")
+              if latest.get("status") != "completed" or latest.get("conclusion") != "success":
+                  print(f"Check is not green on this exact head: {name} ({latest.get('status')}/{latest.get('conclusion')})")
+                  sys.exit(1)
+          print("All five required checks passed on the exact PR head.")
+          PY
+            then
+              echo "PR #$pr_number does not yet satisfy exact-head CI; skipping."
+              continue
+            fi
+
+            gh api --paginate "repos/$REPOSITORY/pulls/$pr_number/reviews" --jq '.[]' > "/tmp/pr-$pr_number-reviews.ndjson"
+            if ! python - "$author" "$head_sha" "/tmp/pr-$pr_number-reviews.ndjson" <<'PY'
+          import json
+          import sys
+
+          author, head_sha, filename = sys.argv[1:]
+          latest_by_user = {}
+          for line in open(filename, encoding="utf-8"):
+              if not line.strip():
+                  continue
+              review = json.loads(line)
+              login = (review.get("user") or {}).get("login")
+              submitted = review.get("submitted_at")
+              if not login or not submitted:
+                  continue
+              previous = latest_by_user.get(login)
+              if previous is None or submitted > previous.get("submitted_at", ""):
+                  latest_by_user[login] = review
+
+          if any(r.get("state") == "CHANGES_REQUESTED" for r in latest_by_user.values()):
+              print("At least one reviewer still has an outstanding changes-requested review.")
+              sys.exit(1)
+
+          approved = [
+              login for login, review in latest_by_user.items()
+              if login != author
+              and review.get("state") == "APPROVED"
+              and review.get("commit_id") == head_sha
+          ]
+          if not approved:
+              print("No independent approval exists for the exact current head.")
+              sys.exit(1)
+          print("Independent exact-head approval found: " + ", ".join(sorted(approved)))
+          PY
+            then
+              echo "PR #$pr_number lacks a clean independent approval; skipping."
+              continue
+            fi
+
+            query="query { repository(owner: \"Kraken-Learns\", name: \"Alphamind\") { pullRequest(number: $pr_number) { reviewThreads(first: 100) { nodes { isResolved } pageInfo { hasNextPage } } } } }"
+            threads="$(gh api graphql -f query="$query")"
+            if ! jq -e '
+              .data.repository.pullRequest != null
+              and (.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage == false)
+              and ([.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)] | length == 0)
+            ' <<<"$threads" >/dev/null; then
+              echo "PR #$pr_number has unresolved or incompletely inspected review threads; skipping."
+              continue
+            fi
+
+            echo "All guarded auto-merge conditions passed for PR #$pr_number at $head_sha."
+            # Enable GitHub's native auto-merge only after all explicit gates pass.
+            # GitHub then waits for the repository's configured branch-protection
+            # requirements. No direct merge endpoint or bypass is used.
+            if merge_result="$(gh pr merge "$pr_number" --repo "$REPOSITORY" --auto --squash 2>&1)"; then
+              echo "Enabled GitHub auto-merge for PR #$pr_number: $merge_result"
+            else
+              echo "GitHub did not enable auto-merge for PR #$pr_number; leaving it open: $merge_result"
+            fi
+          done <<<"$candidates"
